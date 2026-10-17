@@ -191,6 +191,14 @@ test('cards warn when the institution data is stale',()=>{
   assert.match(app,/Atualize a conexão no Meu Pluggy/);
 });
 
+test('cards allow manual purchases and show refunds as credits',()=>{
+  const app=fs.readFileSync(path.join(root,'app.js'),'utf8');
+  assert.match(app,/name="firstBillMonth"|'firstBillMonth'/);
+  assert.match(app,/data-delete-charge/);
+  assert.match(app,/crédito\/estorno/);
+  assert.match(app,/Adicionar compra que o banco não informou/);
+});
+
 test('overview counts card bills and CSV export is gone',()=>{
   const app=fs.readFileSync(path.join(root,'app.js'),'utf8');
   const html=fs.readFileSync(path.join(root,'index.html'),'utf8');

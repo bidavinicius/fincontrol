@@ -95,6 +95,42 @@ class CreditCardServiceTest {
         assertEquals(LocalDate.of(2026, 10, 8), response.latestPurchaseOn());
     }
 
+    @Test void shouldSpreadManualInstallmentsOverFollowingBillsAndAddThemToTheBill() {
+        CreditCardBill bill = new CreditCardBill(card, "bill");
+        bill.update(card, LocalDate.of(2026, 11, 10), LocalDate.of(2026, 10, 29), false, new BigDecimal("500.00"));
+        when(cards.findById(card.getId())).thenReturn(java.util.Optional.of(card));
+        when(bills.findByCreditCardId(card.getId())).thenReturn(List.of(bill));
+        when(charges.save(org.mockito.ArgumentMatchers.any())).thenAnswer(i -> i.getArgument(0));
+
+        var created = service(LocalDate.of(2026, 10, 17)).createManual(new CreditCardChargeRequest(
+                card.getId(), "Compra", new BigDecimal("100.00"), LocalDate.of(2026, 10, 9), "2026-10", 3));
+
+        assertEquals(3, created.size());
+        assertEquals(List.of(LocalDate.of(2026, 10, 29), LocalDate.of(2026, 11, 29), LocalDate.of(2026, 12, 29)),
+                created.stream().map(CreditCardChargeResponse::billedOn).toList());
+        assertEquals(List.of(LocalDate.of(2026, 10, 9), LocalDate.of(2026, 11, 9), LocalDate.of(2026, 12, 9)),
+                created.stream().map(CreditCardChargeResponse::chargedOn).toList());
+        assertTrue(created.get(0).manual());
+        assertEquals(3, created.get(2).installmentNumber());
+
+        // an institution total is kept and the manual purchases of that bill are added on top
+        when(cards.findAllBySource("PLUGGY")).thenReturn(List.of(card));
+        when(bills.findAllByClosingDateBetween(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31))).thenReturn(List.of(bill));
+        CreditCardCharge manual = CreditCardCharge.manual(card, "Compra", new BigDecimal("100.00"), LocalDate.of(2026, 10, 9),
+                LocalDate.of(2026, 10, 29), 1, 3, java.util.UUID.randomUUID());
+        when(charges.findAllByBilledOnBetweenOrderByChargedOnDesc(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31)))
+                .thenReturn(List.of(manual));
+        assertEquals(new BigDecimal("600.00"), service(LocalDate.of(2026, 10, 17)).list(YearMonth.of(2026, 10)).get(0).billAmount());
+    }
+
+    @Test void shouldNotDeleteChargesFromTheInstitution() {
+        CreditCardCharge imported = CreditCardCharge.imported(card, "x", "Mercado", BigDecimal.TEN,
+                LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30));
+        when(charges.findById(imported.getId())).thenReturn(java.util.Optional.of(imported));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> service(LocalDate.of(2026, 10, 1)).deleteManual(imported.getId(), false));
+    }
+
     @Test void shouldListOnlySynchronizedCards() {
         when(cards.findAllBySource("PLUGGY")).thenReturn(List.of());
 

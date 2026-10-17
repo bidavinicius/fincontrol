@@ -1,15 +1,15 @@
 package br.com.fincontrol.creditcard;
 
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
 
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.UUID;
 
-/** Cards and bills are synchronized from Meu Pluggy and exposed read-only. */
+/** Cards and bills come from Meu Pluggy; only purchases the institution did not report can be added by hand. */
 @RestController
 @RequestMapping("/api")
 public class CreditCardController {
@@ -18,6 +18,16 @@ public class CreditCardController {
 
     @GetMapping("/credit-cards")
     public List<CreditCardResponse> list(@RequestParam String month) { return service.list(parseMonth(month)); }
+
+    @PostMapping("/card-charges") @ResponseStatus(HttpStatus.CREATED)
+    public List<CreditCardChargeResponse> createCharge(@Valid @RequestBody CreditCardChargeRequest request) {
+        return service.createManual(request);
+    }
+
+    @DeleteMapping("/card-charges/{id}") @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteCharge(@PathVariable UUID id, @RequestParam(defaultValue = "false") boolean series) {
+        service.deleteManual(id, series);
+    }
 
     private YearMonth parseMonth(String month) {
         try { return YearMonth.parse(month); }

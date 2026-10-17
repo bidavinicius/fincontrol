@@ -12,10 +12,11 @@ public interface CreditCardChargeRepository extends JpaRepository<CreditCardChar
     Optional<CreditCardCharge> findBySourceAndExternalId(String source, String externalId);
     List<CreditCardCharge> findByCreditCardIdAndSourceAndBilledOnGreaterThanEqual(UUID cardId, String source, LocalDate start);
     boolean existsByCreditCardId(UUID creditCardId);
+    List<CreditCardCharge> findAllBySeriesId(UUID seriesId);
 
     /** Date of the newest purchase actually listed by the institution (inferred installments excluded). */
     @org.springframework.data.jpa.repository.Query(
-            "select max(c.chargedOn) from CreditCardCharge c where c.creditCard.id = :cardId and c.projected = false and c.chargedOn <= :today")
+            "select max(c.chargedOn) from CreditCardCharge c where c.creditCard.id = :cardId and c.projected = false and c.source = 'PLUGGY' and c.amount > 0 and c.chargedOn <= :today")
     LocalDate latestListedPurchase(@org.springframework.data.repository.query.Param("cardId") UUID cardId,
                                    @org.springframework.data.repository.query.Param("today") LocalDate today);
 }

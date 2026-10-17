@@ -40,6 +40,43 @@ public class CreditCardService {
         this.clock = clock;
     }
 
+    /** Adds a purchase (or a series of installments) that the institution has not reported yet. */
+    @Transactional
+    public List<CreditCardChargeResponse> createManual(CreditCardChargeRequest request) {
+        CreditCard card = cards.findById(request.creditCardId())
+                .orElseThrow(() -> new br.com.fincontrol.shared.ResourceNotFoundException("Cartão não encontrado"));
+        if (!card.isImported()) throw new IllegalArgumentException("Selecione um cartão sincronizado do Meu Pluggy.");
+        YearMonth first;
+        try { first = YearMonth.parse(request.firstBillMonth()); }
+        catch (java.time.format.DateTimeParseException exception) { throw new IllegalArgumentException("Informe o mês da fatura no formato AAAA-MM."); }
+        // Bills close on a similar day every month; reuse the latest real closing day of this card.
+        int closingDay = bills.findByCreditCardId(card.getId()).stream().map(CreditCardBill::getClosingDate)
+                .max(LocalDate::compareTo).map(LocalDate::getDayOfMonth).orElse(28);
+        int total = request.installments();
+        UUID series = total > 1 ? UUID.randomUUID() : null;
+        List<CreditCardChargeResponse> created = new java.util.ArrayList<>();
+        for (int i = 0; i < total; i++) {
+            YearMonth month = first.plusMonths(i);
+            YearMonth purchaseMonth = YearMonth.from(request.purchaseDate()).plusMonths(i);
+            LocalDate billedOn = month.atDay(Math.min(closingDay, month.lengthOfMonth()));
+            LocalDate chargedOn = purchaseMonth.atDay(Math.min(request.purchaseDate().getDayOfMonth(), purchaseMonth.lengthOfMonth()));
+            created.add(CreditCardChargeResponse.from(charges.save(CreditCardCharge.manual(card,
+                    request.description().trim(), request.amount(), chargedOn, billedOn,
+                    total > 1 ? i + 1 : null, total > 1 ? total : null, series))));
+        }
+        return created;
+    }
+
+    /** Removes a manual purchase; with series=true, all the installments entered together. */
+    @Transactional
+    public void deleteManual(UUID id, boolean series) {
+        CreditCardCharge charge = charges.findById(id)
+                .orElseThrow(() -> new br.com.fincontrol.shared.ResourceNotFoundException("Compra não encontrada"));
+        if (!charge.isManual()) throw new IllegalArgumentException("Compras sincronizadas do Meu Pluggy não podem ser excluídas.");
+        if (series && charge.getSeriesId() != null) charges.deleteAll(charges.findAllBySeriesId(charge.getSeriesId()));
+        else charges.delete(charge);
+    }
+
     /** Each card's bill that closes in the given month. */
     @Transactional(readOnly = true)
     public List<CreditCardResponse> list(YearMonth month) {
@@ -69,8 +106,10 @@ public class CreditCardService {
             String status = bill.getClosingDate().isAfter(today) ? "OPEN" : "CLOSED";
             // Some institutions report a near-zero total for a bill that has purchases; trust the purchases then.
             boolean unreliable = bill.getTotalAmount().compareTo(MIN_PLAUSIBLE_TOTAL) < 0 && purchases.signum() > 0;
+            BigDecimal manual = cardCharges.stream().filter(CreditCardCharge::isManual)
+                    .map(CreditCardCharge::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
             return new CreditCardResponse(card.getId(), card.getName(), card.getInstitution(), card.getCreditLimit(),
-                    available, card.getSyncedAt(), unreliable ? purchases : bill.getTotalAmount(), unreliable, status,
+                    available, card.getSyncedAt(), unreliable ? purchases : bill.getTotalAmount().add(manual), unreliable, status,
                     bill.getClosingDate(), bill.isClosingEstimated(), bill.getDueDate(), details.size(), details,
                     card.getSourceUpdatedAt(), latestPurchase);
         }

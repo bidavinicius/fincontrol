@@ -185,7 +185,39 @@ public class PluggyClient {
                     : openBillClosing(purchase.charge().purchaseDate(), lastClosing, purchase.forecast());
             charges.add(purchase.charge().withBilledOn(billedOn));
         }
-        return projectInstallments(charges, lastClosing);
+        return projectInstallments(dropRefundedInstallments(charges), lastClosing);
+    }
+
+    private static String installmentKey(PluggySnapshot.CardCharge charge) {
+        return charge.totalInstallments() + "|" + INSTALLMENT_NOISE.matcher(charge.description().toLowerCase(Locale.ROOT))
+                .replaceAll("").replaceAll("\\s+", " ").trim();
+    }
+
+    /**
+     * When the first installment of a purchase is refunded (a credit with the same amount, after the purchase),
+     * the institution keeps listing the remaining installments as upcoming. They are dropped; the purchase and
+     * its refund stay and cancel each other.
+     */
+    static List<PluggySnapshot.CardCharge> dropRefundedInstallments(List<PluggySnapshot.CardCharge> charges) {
+        List<PluggySnapshot.CardCharge> result = new ArrayList<>(charges);
+        BigDecimal tolerance = new BigDecimal("0.05");
+        for (PluggySnapshot.CardCharge refund : charges) {
+            String text = refund.description().toLowerCase(Locale.ROOT);
+            if (refund.amount().signum() >= 0 || !(text.contains("estorno") || text.contains("reembolso") || text.contains("cancel"))) continue;
+            charges.stream()
+                    .filter(c -> c.amount().signum() > 0 && Objects.equals(c.installmentNumber(), 1)
+                            && c.amount().add(refund.amount()).abs().compareTo(tolerance) <= 0
+                            && !c.purchaseDate().isAfter(refund.purchaseDate()))
+                    .max(Comparator.comparing(PluggySnapshot.CardCharge::purchaseDate))
+                    .ifPresent(purchase -> {
+                        String key = installmentKey(purchase);
+                        result.removeIf(c -> c.installmentNumber() != null && c.amount().signum() > 0
+                                && installmentKey(c).equals(key) && c.installmentNumber() > 1
+                                && c.amount().subtract(purchase.amount()).abs().compareTo(tolerance) <= 0
+                                && c.purchaseDate().isAfter(refund.purchaseDate()));
+                    });
+        }
+        return List.copyOf(result);
     }
 
     private static final java.util.regex.Pattern INSTALLMENT_NOISE =
@@ -269,6 +301,17 @@ public class PluggyClient {
         return purchaseDate;
     }
 
+    /**
+     * Credits that reduce a bill (refunds, reversed fees, installment conversions, discounts): every credit except
+     * the payment of the bill itself.
+     * The institution's total only matches the sum of purchases when these are subtracted.
+     */
+    static boolean isRefundCredit(JsonNode transaction) {
+        String operation = transaction.path("operationType").asString("");
+        String description = transaction.path("description").asString("").toLowerCase(Locale.ROOT);
+        return !"PAGAMENTO_FATURA".equals(operation) && !description.contains("pagamento") && !description.contains("pgto");
+    }
+
     private PluggySnapshot.CardCharge cardCharge(JsonNode transaction, LocalDate billedOn, Set<String> warnings) {
         String status = transaction.path("status").asString("POSTED");
         if (!"POSTED".equals(status) && !"PENDING".equals(status)) return null;
@@ -276,13 +319,16 @@ public class PluggyClient {
         if ("BRL".equals(transaction.path("currencyCode").asString(""))) amount = requiredMoney(transaction, "amount");
         else if (transaction.path("amountInAccountCurrency").isNumber()) amount = requiredMoney(transaction, "amountInAccountCurrency");
         else { warnings.add("Compras de cartão sem valor convertido para BRL não foram importadas."); return null; }
-        if (amount.signum() == 0 || transactionType(transaction.path("type").asString(""), amount) != TransactionType.EXPENSE) return null;
+        if (amount.signum() == 0) return null;
+        boolean expense = transactionType(transaction.path("type").asString(""), amount) == TransactionType.EXPENSE;
+        if (!expense && !isRefundCredit(transaction)) return null; // bill payments are not purchases
+        amount = expense ? amount.abs() : amount.abs().negate();
         JsonNode metadata = transaction.path("creditCardMetadata");
         Integer number = metadata.path("installmentNumber").isNumber() ? metadata.path("installmentNumber").asInt() : null;
         Integer total = metadata.path("totalInstallments").isNumber() ? metadata.path("totalInstallments").asInt() : null;
         if (number == null || total == null || number < 1 || total < 2 || number > total) { number = null; total = null; }
         return new PluggySnapshot.CardCharge(requiredId(transaction),
-                text(transaction, "description", "Compra no cartão", 180), amount.abs(),
+                text(transaction, "description", "Compra no cartão", 180), amount,
                 date(transaction.path("date").asString("")), billedOn, number, total, false);
     }
 

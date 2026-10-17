@@ -30,6 +30,7 @@ public class CreditCardCharge {
     @Column(name = "installment_number") private Integer installmentNumber;
     @Column(name = "total_installments") private Integer totalInstallments;
     @Column(nullable = false) private boolean projected;
+    @Column(name = "series_id") private UUID seriesId;
 
     protected CreditCardCharge() { }
 
@@ -66,6 +67,20 @@ public class CreditCardCharge {
     public Instant getCreatedAt() { return createdAt; }
     public String getSource() { return source; }
     public String getExternalId() { return externalId; }
+    /** A purchase typed by the user for something the institution did not report; survives synchronizations. */
+    public static CreditCardCharge manual(CreditCard card, String description, BigDecimal amount, LocalDate chargedOn,
+                                          LocalDate billedOn, Integer number, Integer total, UUID seriesId) {
+        CreditCardCharge charge = new CreditCardCharge();
+        charge.id = UUID.randomUUID();
+        charge.creditCard = card;
+        charge.source = "MANUAL";
+        charge.seriesId = seriesId;
+        charge.updateImported(description, amount, chargedOn, billedOn, number, total, false);
+        return charge;
+    }
+
+    public UUID getSeriesId() { return seriesId; }
+    public boolean isManual() { return "MANUAL".equals(source); }
     public Integer getInstallmentNumber() { return installmentNumber; }
     public Integer getTotalInstallments() { return totalInstallments; }
     public boolean isProjected() { return projected; }

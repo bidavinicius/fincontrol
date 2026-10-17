@@ -171,6 +171,31 @@ class PluggyClientTest {
         assertEquals(2,PluggyClient.projectInstallments(List.of(first,second),lastClosing).size());
     }
 
+    @Test void shouldTellRefundsFromBillPayments() throws Exception {
+        var mapper=JsonMapper.builder().build();
+        assertTrue(PluggyClient.isRefundCredit(mapper.readTree("{\"operationType\":\"ESTORNO\",\"description\":\"Estorno de compra\"}")));
+        assertTrue(PluggyClient.isRefundCredit(mapper.readTree("{\"operationType\":\"PAGAMENTO\",\"description\":\"Estorno de Uber\"}")));
+        assertTrue(PluggyClient.isRefundCredit(mapper.readTree("{\"operationType\":\"OPERACOES_CREDITO_CONTRATADAS_CARTAO\",\"description\":\"Crédito de parcelamento de compra\"}")));
+        assertFalse(PluggyClient.isRefundCredit(mapper.readTree("{\"operationType\":\"PAGAMENTO_FATURA\",\"description\":\"Pagamento recebido\"}")));
+        assertFalse(PluggyClient.isRefundCredit(mapper.readTree("{\"operationType\":\"PAGAMENTO\",\"description\":\"Pagamento recebido\"}")));
+        assertTrue(PluggyClient.isRefundCredit(mapper.readTree("{\"operationType\":\"TARIFA\",\"description\":\"TRA-7610519-20260825-UT\"}")));
+        assertTrue(PluggyClient.isRefundCredit(mapper.readTree("{\"operationType\":\"PAGAMENTO\",\"description\":\"MERCADOLIVRE*MERCADOLIVARUJA\"}")));
+        assertFalse(PluggyClient.isRefundCredit(mapper.readTree("{\"operationType\":\"PAGAMENTO_FATURA\",\"description\":\"TRA-7610519-20260930-U\"}")));
+        assertFalse(PluggyClient.isRefundCredit(mapper.readTree("{\"operationType\":\"PAGAMENTO_FATURA\",\"description\":\"PGTO. CASH AG. 3048\"}")));
+    }
+
+    @Test void shouldDropUpcomingInstallmentsOfARefundedPurchase() {
+        var first=installment("r1","Amazon 1/12","70.75",1,12,LocalDate.of(2026,9,4),LocalDate.of(2026,10,30));
+        var second=installment("r2","Amazon 2/12","70.75",2,12,LocalDate.of(2026,10,4),LocalDate.of(2026,11,30));
+        var third=installment("r3","Amazon 3/12","70.75",3,12,LocalDate.of(2026,11,4),LocalDate.of(2026,12,30));
+        var other=installment("o2","Amazon 2/12","66.58",2,12,LocalDate.of(2026,10,9),LocalDate.of(2026,11,30));
+        var refund=new PluggySnapshot.CardCharge("c1","Estorno de compra",new BigDecimal("-70.75"),LocalDate.of(2026,9,10),LocalDate.of(2026,10,30));
+        var result=PluggyClient.dropRefundedInstallments(List.of(first,second,third,other,refund));
+        assertEquals(List.of("r1","o2","c1"),result.stream().map(PluggySnapshot.CardCharge::externalId).toList());
+        assertEquals(0,result.stream().map(PluggySnapshot.CardCharge::amount).reduce(BigDecimal.ZERO,BigDecimal::add)
+                .subtract(new BigDecimal("66.58")).signum(),"purchase and refund cancel each other");
+    }
+
     @Test void shouldReadWhenMeuPluggyLastRefreshedTheItem() {
         var item=JsonMapper.builder().build().readTree("{\"lastUpdatedAt\":\"2026-10-12T00:08:15.855Z\"}");
         assertEquals(java.time.Instant.parse("2026-10-12T00:08:15.855Z"),PluggyClient.sourceUpdatedAt(item));

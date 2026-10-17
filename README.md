@@ -274,6 +274,16 @@ instituição. Faça alterações no banco/cartão e sincronize novamente.
 - **Total inconsistente:** quando a instituição informa um total de fatura menor que R$ 1,00 mas há compras
   no ciclo, o valor exibido é a soma das compras e parcelas previstas (marcado como estimado).
 
+- **Estornos e créditos:** todo crédito do cartão que não seja pagamento da fatura (estorno, tarifa estornada,
+  crédito de parcelamento, reembolso de lojista) entra como valor negativo na fatura; assim a soma das compras
+  bate com o total da instituição. Quando a primeira parcela de uma compra parcelada é estornada, as demais
+  parcelas que o banco ainda lista como futuras são removidas.
+- **Compras manuais:** o Open Finance pode demorar a informar compras recentes (ou nunca informar parcelas
+  antigas). Em **Cartões → fatura → Adicionar compra que o banco não informou**, lance a compra (valor da
+  parcela, número de parcelas e mês da fatura em que fecha). As parcelas vão para as faturas seguintes, ficam
+  marcadas como "manual", somam ao total da fatura e não são apagadas pela sincronização. Se o banco passar a
+  listar a compra, exclua o lançamento manual (`DELETE /api/card-charges/{id}?series=true|false`;
+  `POST /api/card-charges` cria).
 - **Atualização dos dados:** o FinControl só lê o que o Meu Pluggy já coletou do banco. O conector Meu Pluggy
   recusa atualização pela API (`MeuPluggy item cant be updated`) e, nesta conta, os itens não têm sincronização
   automática agendada (`nextAutoSyncAt` vazio): só mudam quando a conexão é atualizada no próprio Meu Pluggy.

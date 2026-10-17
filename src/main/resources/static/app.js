@@ -279,7 +279,7 @@ function renderCreditCards() {
           ${freshness(card)}
           <small class="muted">${limit ? `${used.toFixed(0)}% de ${money(limit)} em uso` : 'Limite total não informado'}</small>
         </div>
-        <details class="charges"><summary><span>${card.chargeCount} compra${card.chargeCount===1?'':'s'} nesta fatura</span><span class="summary-arrow">${icon('chevron')}</span></summary>${card.charges.length ? `<ul>${card.charges.map(charge=>`<li><div><strong>${escapeHtml(charge.description)}</strong><small>${dateLabel(charge.chargedOn)}${charge.installmentNumber ? ` · Parcela ${charge.installmentNumber}/${charge.totalInstallments}` : ''}${charge.projected ? ' · <span class="tag-projected">prevista</span>' : ''}</small></div><span class="amount negative">− ${money(charge.amount)}</span></li>`).join('')}</ul>` : '<p class="muted">Nenhuma compra vinculada a esta fatura.</p>'}</details>
+        <details class="charges"><summary><span>${card.chargeCount} lançamento${card.chargeCount===1?'':'s'} nesta fatura</span><span class="summary-arrow">${icon('chevron')}</span></summary><button type="button" class="secondary add-charge" data-action="new" data-resource="card-charges" data-card-id="${card.id}">${icon('plus')}Adicionar compra que o banco não informou</button>${card.charges.length ? `<ul>${card.charges.map(charge=>`<li><div><strong>${escapeHtml(charge.description)}</strong><small>${dateLabel(charge.chargedOn)}${charge.installmentNumber ? ` · Parcela ${charge.installmentNumber}/${charge.totalInstallments}` : ''}${charge.projected ? ' · <span class="tag-projected">prevista</span>' : ''}${charge.manual ? ' · <span class="tag-projected">manual</span>' : ''}${Number(charge.amount) < 0 ? ' · crédito/estorno' : ''}</small></div><span class="charge-end"><span class="amount ${Number(charge.amount) < 0 ? 'positive' : 'negative'}">${Number(charge.amount) < 0 ? '+' : '−'} ${money(Math.abs(charge.amount))}</span>${charge.manual ? `<button type="button" class="icon-button" data-delete-charge="${charge.id}" data-series="${charge.series}" aria-label="Excluir compra manual" title="Excluir compra manual">${icon('trash')}</button>` : ''}</span></li>`).join('')}</ul>` : '<p class="muted">Nenhuma compra vinculada a esta fatura.</p>'}</details>
       </article>`;
     }).join('')}</div>`;
 }
@@ -321,14 +321,15 @@ function select(label,name,options,value='',full=false) {
 }
 
 function openEditor(resource,id,cardId,type) {
+  if (resource==='card-charges' && !cardId) return;
   if (!state.ready) return;
   if (resource === 'transactions' && !id && !state.accounts.length) {
     notify('Primeiro, cadastre a conta deste lançamento.');
     resource='accounts'; id=null;
   }
-  const item=state[resource].find(i=>i.id===id) || {};
-  editing={resource,id};
-  const labels={accounts:'conta',categories:'categoria',transactions:'lançamento',investments:'investimento','category-rules':'regra'};
+  const item=(state[resource] || []).find(i=>i.id===id) || {};
+  editing={resource,id,cardId};
+  const labels={accounts:'conta',categories:'categoria',transactions:'lançamento',investments:'investimento','category-rules':'regra','card-charges':'compra no cartão'};
   $('#dialog-title').textContent=(id?'Editar ':'Novo ')+labels[resource];
   $('#form-error').hidden=true;
   let fields='';
@@ -345,6 +346,13 @@ function openEditor(resource,id,cardId,type) {
       +select(item.source==='PLUGGY'?'Classificação bancária':'Tipo','type',item.source==='PLUGGY'?{EXPENSE:'Débito (saída)',INCOME:'Crédito (entrada)'}:{EXPENSE:'Despesa',INCOME:'Receita'},item.type || 'EXPENSE')
       +input('Cor','color',item.color || '#7c9b79','type="color"')
       +'<p class="form-hint full">O tipo de uma categoria com lançamentos não pode ser alterado. O nome e a cor podem ser editados.</p>';
+  } else if (resource==='card-charges') {
+    fields=input('Descrição','description','','required maxlength="180" placeholder="Ex.: Compra no mercado"',true)
+      +input('Valor (R$, de cada parcela)','amount','','type="number" step="0.01" min="0.01" max="999999999999.99" required inputmode="decimal"')
+      +input('Parcelas','installments','1','type="number" min="1" max="60" step="1" required inputmode="numeric"')
+      +input('Data da compra','purchaseDate',localDate(),'type="date" required min="1900-01-01" max="9999-12-31"')
+      +input('Fatura que fecha em (mês)','firstBillMonth',$('#month').value,'type="month" required')
+      +'<p class="form-hint full">Use para compras que o banco ainda não informou ao Meu Pluggy. Em compras parceladas, as parcelas seguintes vão para as faturas dos meses seguintes. Se o banco passar a listar a compra depois, exclua o lançamento manual para não contar duas vezes.</p>';
   } else if (resource==='investments') {
     fields=investmentForm(item);
   } else if (resource==='category-rules') {
@@ -445,6 +453,7 @@ $('#editor-form').addEventListener('submit',async e=>{
       data.creditCardId=null;
     }
   }
+  if (editing.resource==='card-charges') { data.creditCardId=editing.cardId; data.installments=Number(data.installments); }
   if (data.name) data.name=data.name.trim();
   if (data.institution) data.institution=data.institution.trim();
   if (data.description) data.description=data.description.trim();
@@ -493,6 +502,13 @@ $('#content').addEventListener('click',e=>{
   if (e.target.closest('[data-overview-close]')) {
     state.overviewDetail=null;
     render();
+    return;
+  }
+  const chargeButton=e.target.closest('[data-delete-charge]');
+  if (chargeButton) {
+    const series=chargeButton.dataset.series==='true';
+    if (!confirm(series ? 'Excluir esta compra manual e todas as parcelas lançadas junto com ela?' : 'Excluir esta compra manual?')) return;
+    api(`card-charges/${chargeButton.dataset.deleteCharge}?series=${series}`,{method:'DELETE'}).then(()=>{notify('Compra excluída.');return refresh();}).catch(error=>notify(error.message));
     return;
   }
   const button=e.target.closest('[data-action]');

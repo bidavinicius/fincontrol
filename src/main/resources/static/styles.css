@@ -313,6 +313,10 @@ tbody tr:hover { background: var(--surface-2); }
 .charges > .muted { margin-top: 10px; }
 .freshness { margin: 4px 0 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--muted); font-size: .78rem; line-height: 1.5; }
 .freshness.stale { background: var(--warning-soft); color: var(--warning); }
+.charge-end { display: inline-flex; align-items: center; gap: 4px; }
+.charge-end .icon-button { width: 32px; height: 32px; min-width: 32px; }
+.charge-end svg { width: 16px; height: 16px; }
+.add-charge { margin: 10px 0 4px; min-height: 40px; }
 .tag-projected { padding: 1px 7px; border-radius: 999px; background: var(--warning-soft); color: var(--warning); font-size: .68rem; font-weight: 650; }
 
 /* Account and category cards */
