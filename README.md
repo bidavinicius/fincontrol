@@ -589,6 +589,12 @@ A tela **Mais opções → Instalar aplicativo** repete as instruções e oferec
 o navegador disponibiliza essa opção. Esta entrega não instala ferramentas, altera sua rede
 ou acessa o telefone automaticamente; a instalação física precisa ser feita no seu dispositivo.
 
+## Hospedagem gratuita
+
+Para usar pelo celular sem o computador ligado, siga [docs/HOSPEDAGEM.md](docs/HOSPEDAGEM.md)
+(Oracle Cloud Always Free + Tailscale, com `scripts/server_setup.sh`, `scripts/deploy.sh` e backup diário
+em `scripts/backup.sh`). O `Dockerfile` compila o projeto dentro do Docker, então o servidor só precisa de Docker.
+
 ## Próximos passos
 
 ### Celular sem depender do computador
