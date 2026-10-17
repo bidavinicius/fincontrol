@@ -171,6 +171,12 @@ class PluggyClientTest {
         assertEquals(2,PluggyClient.projectInstallments(List.of(first,second),lastClosing).size());
     }
 
+    @Test void shouldReadWhenMeuPluggyLastRefreshedTheItem() {
+        var item=JsonMapper.builder().build().readTree("{\"lastUpdatedAt\":\"2026-10-12T00:08:15.855Z\"}");
+        assertEquals(java.time.Instant.parse("2026-10-12T00:08:15.855Z"),PluggyClient.sourceUpdatedAt(item));
+        assertNull(PluggyClient.sourceUpdatedAt(JsonMapper.builder().build().readTree("{}")));
+    }
+
     @Test void shouldKeepBillDatesAsCalendarDays() {
         assertEquals(LocalDate.of(2026,9,29),PluggyClient.calendarDate("2026-09-29T00:00:00.000Z"));
         assertEquals(LocalDate.of(2026,10,10),PluggyClient.calendarDate("2026-10-10"));

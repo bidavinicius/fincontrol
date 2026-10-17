@@ -61,6 +61,7 @@ public class CreditCardService {
                                         List<CreditCardCharge> cardCharges, LocalDate today) {
         List<CreditCardChargeResponse> details = cardCharges.stream().map(CreditCardChargeResponse::from).toList();
         BigDecimal available = card.getAvailableCreditLimit();
+        LocalDate latestPurchase = charges.latestListedPurchase(card.getId(), today);
         // Institutions report one bill per cycle; the latest closing wins if a month ever returns two.
         BigDecimal purchases = cardCharges.stream().map(CreditCardCharge::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         CreditCardBill bill = cardBills.stream().max(Comparator.comparing(CreditCardBill::getClosingDate)).orElse(null);
@@ -70,10 +71,12 @@ public class CreditCardService {
             boolean unreliable = bill.getTotalAmount().compareTo(MIN_PLAUSIBLE_TOTAL) < 0 && purchases.signum() > 0;
             return new CreditCardResponse(card.getId(), card.getName(), card.getInstitution(), card.getCreditLimit(),
                     available, card.getSyncedAt(), unreliable ? purchases : bill.getTotalAmount(), unreliable, status,
-                    bill.getClosingDate(), bill.isClosingEstimated(), bill.getDueDate(), details.size(), details);
+                    bill.getClosingDate(), bill.isClosingEstimated(), bill.getDueDate(), details.size(), details,
+                    card.getSourceUpdatedAt(), latestPurchase);
         }
         LocalDate closing = cardCharges.stream().map(CreditCardCharge::getBilledOn).max(LocalDate::compareTo).orElse(null);
         return new CreditCardResponse(card.getId(), card.getName(), card.getInstitution(), card.getCreditLimit(),
-                available, card.getSyncedAt(), purchases, true, "PENDING", closing, true, null, details.size(), details);
+                available, card.getSyncedAt(), purchases, true, "PENDING", closing, true, null, details.size(), details,
+                card.getSourceUpdatedAt(), latestPurchase);
     }
 }

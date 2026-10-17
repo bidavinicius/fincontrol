@@ -204,6 +204,17 @@ function billNote(bill) {
   if (bill.billDueDate || bill.dueDate) parts.push(`vence em ${dateLabel(bill.billDueDate || bill.dueDate)}`);
   return parts.join(' · ');
 }
+// Meu Pluggy refreshes the institution data on its own schedule; purchases after that are not imported yet.
+function freshness(card) {
+  if (!card.sourceUpdatedAt && !card.latestPurchaseOn) return '';
+  const updated = card.sourceUpdatedAt ? new Date(card.sourceUpdatedAt) : null;
+  const stale = updated && Date.now() - updated.getTime() > 36 * 3600 * 1000;
+  const parts = [];
+  if (updated) parts.push(`Dados do banco atualizados em ${updated.toLocaleDateString('pt-BR')} às ${updated.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}`);
+  if (card.latestPurchaseOn) parts.push(`última compra importada em ${dateLabel(card.latestPurchaseOn)}`);
+  const hint = stale ? ' Compras feitas depois disso ainda não estão aqui. Atualize a conexão no Meu Pluggy e sincronize de novo.' : '';
+  return `<p class="freshness ${stale ? 'stale' : ''}">${escapeHtml(parts.join(' · '))}.${hint}</p>`;
+}
 function billList(bills) {
   if (!bills.length) return empty('Nenhuma fatura fecha neste mês.','Sincronize o Meu Pluggy para buscar as faturas dos seus cartões.');
   return `<div class="bill-list">${bills.map(bill=>`<a class="bill-row" href="#credit-cards"><span class="transaction-icon">${icon('card')}</span><div><strong>${escapeHtml(bill.creditCardName)}</strong><small>${escapeHtml(bill.institution)} · ${escapeHtml(billNote(bill))}</small></div><span class="pill status-${bill.status.toLowerCase()}">${billStatus[bill.status] || 'Fatura'}${bill.awaitingPayment ? '' : ' · já debitada'}</span><strong class="amount negative">− ${money(bill.amount)}</strong></a>`).join('')}</div>`;
@@ -265,6 +276,7 @@ function renderCreditCards() {
           ${card.charges.some(charge => charge.projected) ? `<p class="form-hint">Inclui ${card.charges.filter(charge => charge.projected).length} parcela(s) prevista(s) que o banco ainda não listou: ${money(sum(card.charges.filter(charge => charge.projected)))}.</p>` : ''}
           <div class="limit-line"><span>Limite disponível</span><strong>${available === null ? 'Não informado' : money(available)}</strong></div>
           <div class="limit-track"><span style="width:${used.toFixed(1)}%"></span></div>
+          ${freshness(card)}
           <small class="muted">${limit ? `${used.toFixed(0)}% de ${money(limit)} em uso` : 'Limite total não informado'}</small>
         </div>
         <details class="charges"><summary><span>${card.chargeCount} compra${card.chargeCount===1?'':'s'} nesta fatura</span><span class="summary-arrow">${icon('chevron')}</span></summary>${card.charges.length ? `<ul>${card.charges.map(charge=>`<li><div><strong>${escapeHtml(charge.description)}</strong><small>${dateLabel(charge.chargedOn)}${charge.installmentNumber ? ` · Parcela ${charge.installmentNumber}/${charge.totalInstallments}` : ''}${charge.projected ? ' · <span class="tag-projected">prevista</span>' : ''}</small></div><span class="amount negative">− ${money(charge.amount)}</span></li>`).join('')}</ul>` : '<p class="muted">Nenhuma compra vinculada a esta fatura.</p>'}</details>

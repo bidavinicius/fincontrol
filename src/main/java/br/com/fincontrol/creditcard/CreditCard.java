@@ -29,6 +29,7 @@ public class CreditCard {
     @Column(name = "current_bill", precision = 19, scale = 2) private BigDecimal currentBill;
     @Column(name = "available_credit_limit", precision = 19, scale = 2) private BigDecimal availableCreditLimit;
     @Column(name = "synced_at") private Instant syncedAt;
+    @Column(name = "source_updated_at") private Instant sourceUpdatedAt;
     @Column(name = "closing_day") private Integer closingDay;
     @Column(name = "cycle_configured", nullable = false) private boolean cycleConfigured;
     @ManyToOne(fetch = FetchType.LAZY)
@@ -58,6 +59,13 @@ public class CreditCard {
     public void updateImported(String name, String institution, BigDecimal creditLimit,
                                BigDecimal currentBill, BigDecimal availableCreditLimit,
                                String externalId, String itemId) {
+        updateImported(name, institution, creditLimit, currentBill, availableCreditLimit, externalId, itemId, null);
+    }
+
+    public void updateImported(String name, String institution, BigDecimal creditLimit,
+                               BigDecimal currentBill, BigDecimal availableCreditLimit,
+                               String externalId, String itemId, Instant sourceUpdatedAt) {
+        this.sourceUpdatedAt = sourceUpdatedAt;
         this.name = name;
         this.institution = institution;
         this.creditLimit = creditLimit;
@@ -80,6 +88,7 @@ public class CreditCard {
     public BigDecimal getCurrentBill() { return currentBill; }
     public BigDecimal getAvailableCreditLimit() { return availableCreditLimit; }
     public Instant getSyncedAt() { return syncedAt; }
+    public Instant getSourceUpdatedAt() { return sourceUpdatedAt; }
     public Integer getClosingDay() { return closingDay; }
     public boolean isCycleConfigured() { return cycleConfigured; }
     public CreditCard getLinkedImportedCard() { return linkedImportedCard; }

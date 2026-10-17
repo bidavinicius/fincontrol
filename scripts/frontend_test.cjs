@@ -183,6 +183,14 @@ test('card bills show installments and flag projected ones',()=>{
   assert.match(app,/card\.billAmountEstimated/);
 });
 
+test('cards warn when the institution data is stale',()=>{
+  const app=fs.readFileSync(path.join(root,'app.js'),'utf8');
+  assert.match(app,/function freshness\(card\)/);
+  assert.match(app,/card\.sourceUpdatedAt/);
+  assert.match(app,/card\.latestPurchaseOn/);
+  assert.match(app,/Atualize a conexão no Meu Pluggy/);
+});
+
 test('overview counts card bills and CSV export is gone',()=>{
   const app=fs.readFileSync(path.join(root,'app.js'),'utf8');
   const html=fs.readFileSync(path.join(root,'index.html'),'utf8');

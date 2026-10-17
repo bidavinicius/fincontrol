@@ -82,6 +82,19 @@ class CreditCardServiceTest {
         assertEquals(2, response.chargeCount());
     }
 
+    @Test void shouldExposeHowFreshTheInstitutionDataIs() {
+        java.time.Instant updated = java.time.Instant.parse("2026-10-12T00:08:15Z");
+        card.updateImported("Mastercard", "Banco", new BigDecimal("5000.00"), BigDecimal.ZERO, new BigDecimal("4000"),
+                "external", "item", updated);
+        when(cards.findAllBySource("PLUGGY")).thenReturn(List.of(card));
+        when(charges.latestListedPurchase(card.getId(), LocalDate.of(2026, 10, 17))).thenReturn(LocalDate.of(2026, 10, 8));
+
+        CreditCardResponse response = service(LocalDate.of(2026, 10, 17)).list(YearMonth.of(2026, 10)).get(0);
+
+        assertEquals(updated, response.sourceUpdatedAt());
+        assertEquals(LocalDate.of(2026, 10, 8), response.latestPurchaseOn());
+    }
+
     @Test void shouldListOnlySynchronizedCards() {
         when(cards.findAllBySource("PLUGGY")).thenReturn(List.of());
 

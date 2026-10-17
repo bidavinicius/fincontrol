@@ -95,7 +95,7 @@ public class PluggyClient {
                             Optional.ofNullable(optionalMoney(account.path("creditData"), "creditLimit")).orElse(BigDecimal.ZERO),
                             requiredMoney(account, "balance").abs(),
                             optionalMoney(account.path("creditData"), "availableCreditLimit"),
-                            cardCharges(purchases, bills), bills));
+                            cardCharges(purchases, bills), bills, sourceUpdatedAt(item)));
                 }
             }
             boolean supportsInvestments = false;
@@ -382,6 +382,13 @@ public class PluggyClient {
         if ("DEBIT".equals(type)) return TransactionType.EXPENSE;
         if ("CREDIT".equals(type)) return TransactionType.INCOME;
         return amount.signum() < 0 ? TransactionType.EXPENSE : TransactionType.INCOME;
+    }
+
+    /** When Meu Pluggy last refreshed this item from the institution (it does not refresh on its own schedule). */
+    static java.time.Instant sourceUpdatedAt(JsonNode item) {
+        String value = item.path("lastUpdatedAt").asString("");
+        try { return value.isBlank() ? null : java.time.Instant.parse(value); }
+        catch (DateTimeException exception) { return null; }
     }
 
     /** Bill dates arrive as midnight UTC markers of a calendar day; shifting them to Brazil would show the day before. */

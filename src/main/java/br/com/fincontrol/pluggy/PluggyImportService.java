@@ -93,7 +93,7 @@ public class PluggyImportService {
             CreditCard card = creditCards.findBySourceAndExternalId("PLUGGY", data.externalId())
                     .orElseGet(CreditCard::new);
             card.updateImported(data.name(), data.institution(), data.creditLimit(), data.currentBill(),
-                    data.availableCreditLimit(), data.externalId(), data.itemId());
+                    data.availableCreditLimit(), data.externalId(), data.itemId(), data.sourceUpdatedAt());
             creditCards.save(card);
             Set<String> seen = new HashSet<>();
             for (PluggySnapshot.CardCharge dataCharge : data.charges()) {

@@ -16,7 +16,13 @@ public record PluggySnapshot(List<BankAccount> accounts, List<CreditCardData> cr
     public record CreditCardData(String externalId, String itemId, String name, String institution,
                                  BigDecimal creditLimit, BigDecimal currentBill,
                                  BigDecimal availableCreditLimit, List<CardCharge> charges,
-                                 List<CardBill> bills) { }
+                                 List<CardBill> bills, java.time.Instant sourceUpdatedAt) {
+        public CreditCardData(String externalId, String itemId, String name, String institution,
+                              BigDecimal creditLimit, BigDecimal currentBill, BigDecimal availableCreditLimit,
+                              List<CardCharge> charges, List<CardBill> bills) {
+            this(externalId, itemId, name, institution, creditLimit, currentBill, availableCreditLimit, charges, bills, null);
+        }
+    }
     /**
      * A card purchase. installmentNumber/totalInstallments are set for installment purchases; projected is true
      * for an installment the institution has not listed (yet) and that was inferred from the previous ones.

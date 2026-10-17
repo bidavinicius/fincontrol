@@ -274,6 +274,13 @@ instituição. Faça alterações no banco/cartão e sincronize novamente.
 - **Total inconsistente:** quando a instituição informa um total de fatura menor que R$ 1,00 mas há compras
   no ciclo, o valor exibido é a soma das compras e parcelas previstas (marcado como estimado).
 
+- **Atualização dos dados:** o FinControl só lê o que o Meu Pluggy já coletou do banco. O conector Meu Pluggy
+  recusa atualização pela API (`MeuPluggy item cant be updated`) e, nesta conta, os itens não têm sincronização
+  automática agendada (`nextAutoSyncAt` vazio): só mudam quando a conexão é atualizada no próprio Meu Pluggy.
+  Por isso cada cartão mostra quando os dados do banco foram atualizados e a data da última compra importada;
+  compras posteriores a isso não existem para o FinControl e a fatura aparece menor que a do banco. Atualize a
+  conexão em meu.pluggy.ai e sincronize de novo.
+
 Limitação: algumas instituições só disponibilizam faturas fechadas pelo Open Finance. Nesse caso,
 as compras do ciclo atual aparecem como pendentes até a fatura definitiva.
 
