@@ -16,6 +16,18 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: fincontrol
+          POSTGRES_USER: fincontrol
+          POSTGRES_PASSWORD: fincontrol
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fincontrol -d fincontrol"
+          --health-interval 5s --health-timeout 3s --health-retries 10
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
@@ -29,6 +41,19 @@ jobs:
 
       - name: Run tests and package application
         run: mvn --batch-mode verify
+
+      - name: Set up Node for dependency-free frontend tests
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Verify frontend session and chart logic
+        run: node scripts/frontend_test.cjs
+
+      - name: Verify running application against PostgreSQL
+        env:
+          DB_URL: jdbc:postgresql://localhost:5432/fincontrol
+        run: python3 scripts/integration_test.py
 
       - name: Upload application artifact
         uses: actions/upload-artifact@v5

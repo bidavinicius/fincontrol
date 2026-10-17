@@ -13,10 +13,13 @@ public class CategoryService {
 
     private final CategoryRepository repository;
     private final FinancialTransactionRepository transactionRepository;
+    private final CategoryRuleRepository ruleRepository;
 
-    public CategoryService(CategoryRepository repository, FinancialTransactionRepository transactionRepository) {
+    public CategoryService(CategoryRepository repository, FinancialTransactionRepository transactionRepository,
+                           CategoryRuleRepository ruleRepository) {
         this.repository = repository;
         this.transactionRepository = transactionRepository;
+        this.ruleRepository = ruleRepository;
     }
 
     @Transactional
@@ -27,12 +30,16 @@ public class CategoryService {
 
     @Transactional(readOnly = true)
     public List<CategoryResponse> list() {
-        return repository.findAll().stream().map(CategoryResponse::from).toList();
+        return repository.findAll().stream().sorted(java.util.Comparator.comparing(Category::getName))
+                .map(CategoryResponse::from).toList();
     }
 
     @Transactional
     public CategoryResponse update(UUID id, CategoryRequest request) {
         Category category = findById(id);
+        if (category.getType() != request.type() && (transactionRepository.existsByCategoryId(id) || ruleRepository.existsByCategoryId(id))) {
+            throw new IllegalArgumentException("Não é possível alterar o tipo de uma categoria que possui transações ou regras");
+        }
         category.update(request.name().trim(), request.type(), request.color());
         return CategoryResponse.from(category);
     }
@@ -40,8 +47,8 @@ public class CategoryService {
     @Transactional
     public void delete(UUID id) {
         Category category = findById(id);
-        if (transactionRepository.existsByCategoryId(id)) {
-            throw new IllegalArgumentException("Não é possível excluir uma categoria que possui transações");
+        if (transactionRepository.existsByCategoryId(id) || ruleRepository.existsByCategoryId(id)) {
+            throw new IllegalArgumentException("Não é possível excluir uma categoria que possui transações ou regras");
         }
         repository.delete(category);
     }

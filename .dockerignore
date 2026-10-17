@@ -1,0 +1,4 @@
+**
+!target/
+!target/fincontrol-0.0.1-SNAPSHOT.jar
+!Dockerfile

@@ -3,4 +3,8 @@ target/
 .vscode/
 *.iml
 .env
+.auth-*
 .DS_Store
+*.dump
+*.log
+__pycache__/

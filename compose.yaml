@@ -2,12 +2,13 @@ services:
   postgres:
     image: postgres:17-alpine
     container_name: fincontrol-postgres
+    restart: unless-stopped
     environment:
       POSTGRES_DB: fincontrol
       POSTGRES_USER: fincontrol
       POSTGRES_PASSWORD: fincontrol
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - fincontrol_postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -15,6 +16,27 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  app:
+    profiles: [app]
+    build: .
+    container_name: fincontrol-app
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/fincontrol
+      DB_USERNAME: fincontrol
+      DB_PASSWORD: fincontrol
+      FINCONTROL_USERNAME: ${FINCONTROL_USERNAME:-}
+      FINCONTROL_PASSWORD_HASH: ${FINCONTROL_PASSWORD_HASH:-}
+      FINCONTROL_SECURE_COOKIE: ${FINCONTROL_SECURE_COOKIE:-false}
+      PLUGGY_CLIENT_ID: ${PLUGGY_CLIENT_ID:-}
+      PLUGGY_CLIENT_SECRET: ${PLUGGY_CLIENT_SECRET:-}
+      PLUGGY_ITEM_IDS: ${PLUGGY_ITEM_IDS:-}
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
 
 volumes:
   fincontrol_postgres_data:

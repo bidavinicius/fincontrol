@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f5f8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0f17" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="Seu dinheiro, com clareza. Controle financeiro pessoal FinControl.">
+  <title>FinControl · Seu dinheiro, com clareza</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/auth.js" defer></script>
+  <script src="/features.js" defer></script>
+  <script src="/app.js" defer></script>
+  <script src="/pwa.js" defer></script>
+</head>
+<body class="auth-locked">
+  <section class="auth-screen" id="auth-screen" aria-label="Acesso ao FinControl">
+    <div class="auth-story">
+      <a class="brand" href="/"><span class="brand-mark">f<span>c</span></span>FinControl<span class="brand-dot">.</span></a>
+      <div class="auth-story-copy"><p class="eyebrow">SEU ESPAÇO FINANCEIRO</p><h1>Seu dinheiro.<br><span>Sob seu controle.</span></h1><p>Contas, gastos e investimentos em uma visão clara. Entre para acompanhar o que importa para você.</p></div>
+      <div class="auth-story-footer"><span class="auth-lock" aria-hidden="true">↗</span><span>Mais clareza hoje.<br><strong>Mais liberdade para o amanhã.</strong></span></div>
+    </div>
+    <div class="auth-form-side"><div class="auth-card">
+      <span class="auth-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg></span>
+      <p class="eyebrow">BEM-VINDO AO FINCONTROL</p><h2>Seu acesso pessoal</h2><p class="auth-description" id="auth-description">Verificando sua sessão…</p>
+      <form id="login-form" hidden>
+        <label>Usuário<input name="username" autocomplete="username" required maxlength="80" spellcheck="false" autocapitalize="none" placeholder="Seu usuário"></label>
+        <label>Senha<input name="password" type="password" autocomplete="current-password" required placeholder="Sua senha pessoal"></label>
+        <p id="login-error" class="form-error" role="alert" hidden></p>
+        <button type="submit" class="primary" id="login-button">Entrar no meu espaço <span aria-hidden="true">→</span></button>
+      </form>
+      <div class="setup-access" id="setup-access" hidden><h3>Defina seu usuário e senha</h3><p>No terminal, na pasta do projeto, execute:</p><code>python3 scripts/setup_auth.py</code><code>bash start.sh</code><p>O assistente oculta sua senha e preserva as configurações do Meu Pluggy. Nunca envie senhas pelo chat.</p></div>
+      <button id="auth-retry" class="text-button" type="button" hidden>Verificar novamente</button>
+      <p class="auth-footnote">Acesso exclusivo ao seu controle financeiro.<br>Não há cadastro público nem senha padrão.</p>
+    </div><p class="auth-copyright">FinControl · Feito para o seu dia a dia.</p></div>
+  </section>
+  <div id="app-shell" hidden>
+  <a class="skip-link" href="#content">Pular para o conteúdo</a>
+  <aside class="sidebar">
+    <a class="brand" href="#overview"><span class="brand-mark">f<span>c</span></span>FinControl<span class="brand-dot">.</span></a>
+    <span class="nav-label">SEU PAINEL</span>
+    <nav aria-label="Navegação principal">
+      <a href="#overview" data-view="overview"><span data-icon="dashboard"></span>Visão geral</a>
+      <a href="#transactions" data-view="transactions"><span data-icon="arrows"></span>Lançamentos</a>
+      <a href="#more" data-view="more"><span data-icon="grid"></span>Mais opções</a>
+    </nav>
+  </aside>
+  <main>
+    <div class="topline"><span>Pessoal <span class="slash">/</span> <span id="breadcrumb">Visão geral</span></span><div class="topline-actions"><span class="connection" id="connection">Conectando…</span><button id="logout-button" class="text-button">Sair</button></div></div>
+    <header class="page-header"><div><p class="eyebrow">CONTROLE FINANCEIRO PESSOAL</p><h1 id="page-title">Visão geral</h1><p class="subtitle" id="page-subtitle">Seu dinheiro, com clareza.</p></div><button class="primary" id="primary-action" disabled><span data-icon="plus"></span>Novo lançamento</button></header>
+    <div id="error-banner" class="error-banner" role="alert" hidden><span></span><button id="retry" class="text-button">Tentar novamente</button></div>
+    <section class="toolbar" id="period-toolbar" aria-label="Filtros">
+      <div class="month-picker"><button id="previous-month" class="icon-button" aria-label="Mês anterior">‹</button><label><span class="sr-only">Mês</span><input id="month" type="month" required></label><button id="next-month" class="icon-button" aria-label="Próximo mês">›</button></div>
+      <label class="account-filter" id="transaction-account-filter"><span data-icon="wallet"></span><span class="sr-only">Filtrar por conta</span><select id="account-filter"><option value="">Todas as contas</option></select></label>
+    </section>
+    <div id="loading" class="empty-state" role="status">Carregando suas finanças…</div>
+    <div id="content" tabindex="-1" hidden></div>
+    <footer>FinControl <span>•</span> Feito para cuidar do que importa.</footer>
+  </main>
+  </div>
+  <dialog id="editor" aria-labelledby="dialog-title">
+    <form id="editor-form">
+      <div class="dialog-header"><div><p class="eyebrow">SEU CONTROLE, DO SEU JEITO</p><h2 id="dialog-title"></h2></div><button type="button" class="icon-button" id="close-editor" aria-label="Fechar">×</button></div>
+      <div id="form-fields" class="form-grid"></div>
+      <p id="form-error" class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button type="button" class="secondary" id="cancel-editor">Cancelar</button><button class="primary" type="submit" id="save">Salvar</button></div>
+    </form>
+  </dialog>
+  <dialog id="delete-dialog" aria-labelledby="delete-title"><h2 id="delete-title">Excluir registro?</h2><p id="delete-description"></p><p class="muted">Esta ação não pode ser desfeita.</p><p id="delete-error" class="form-error" role="alert" hidden></p><div class="dialog-actions"><button class="secondary" id="cancel-delete">Cancelar</button><button class="danger" id="confirm-delete">Excluir</button></div></dialog>
+  <div id="toast" role="status" hidden></div>
+  <noscript>Ative o JavaScript no navegador para usar o FinControl.</noscript>
+</body>
+</html>

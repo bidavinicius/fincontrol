@@ -22,6 +22,9 @@ public class Account {
     @Column(nullable = false, length = 100)
     private String name;
 
+    @Column(name = "custom_name", length = 100)
+    private String customName;
+
     @Column(nullable = false, length = 100)
     private String institution;
 
@@ -40,6 +43,13 @@ public class Account {
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    @Column(nullable = false, length = 20)
+    private String source = "MANUAL";
+    @Column(name = "external_id", length = 150)
+    private String externalId;
+    @Column(name = "synced_at")
+    private Instant syncedAt;
 
     protected Account() {
     }
@@ -61,18 +71,31 @@ public class Account {
     }
 
     public UUID getId() { return id; }
-    public String getName() { return name; }
+    public String getName() { return customName == null ? name : customName; }
     public String getInstitution() { return institution; }
     public AccountType getType() { return type; }
     public BigDecimal getCurrentBalance() { return currentBalance; }
     public String getCurrency() { return currency; }
     public boolean isActive() { return active; }
     public Instant getCreatedAt() { return createdAt; }
+    public String getSource() { return source; }
+    public Instant getSyncedAt() { return syncedAt; }
+    public boolean isImported() { return "PLUGGY".equals(source); }
+
+    public void markImported(String externalId) {
+        this.source = "PLUGGY";
+        this.externalId = externalId;
+        this.syncedAt = Instant.now();
+    }
 
     public void update(String name, String institution, AccountType type, BigDecimal currentBalance) {
         this.name = name;
         this.institution = institution;
         this.type = type;
         this.currentBalance = currentBalance;
+    }
+
+    public void rename(String customName) {
+        this.customName = customName;
     }
 }

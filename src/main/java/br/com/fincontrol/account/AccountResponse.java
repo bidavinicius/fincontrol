@@ -10,14 +10,18 @@ public record AccountResponse(
         String institution,
         AccountType type,
         BigDecimal currentBalance,
+        BigDecimal openingBalance,
         String currency,
         boolean active,
-        Instant createdAt
+        Instant createdAt,
+        String source,
+        Instant syncedAt
     ) {
     public static AccountResponse from(Account account, BigDecimal calculatedBalance) {
         return new AccountResponse(
                 account.getId(), account.getName(), account.getInstitution(), account.getType(),
-                calculatedBalance, account.getCurrency(), account.isActive(), account.getCreatedAt()
+                calculatedBalance, account.isImported() ? null : account.getCurrentBalance(), account.getCurrency(), account.isActive(), account.getCreatedAt(),
+                account.getSource(), account.getSyncedAt()
         );
     }
 }

@@ -1,0 +1,346 @@
+package br.com.fincontrol.pluggy;
+
+import br.com.fincontrol.account.AccountType;
+import br.com.fincontrol.investment.InvestmentRequest;
+import br.com.fincontrol.investment.InvestmentType;
+import br.com.fincontrol.transaction.TransactionType;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.net.URI;
+import java.net.URLDecoder;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.*;
+import java.util.*;
+
+@Component
+public class PluggyClient {
+    private final ObjectMapper mapper;
+    private final PluggyProperties properties;
+    private final HttpClient http;
+    private final URI base;
+
+    @Autowired
+    public PluggyClient(ObjectMapper mapper, PluggyProperties properties) {
+        this(mapper, properties, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
+                .followRedirects(HttpClient.Redirect.NEVER).build(), URI.create("https://api.pluggy.ai"));
+    }
+
+    // Package-private endpoint injection is only used by the local HTTP contract tests.
+    PluggyClient(ObjectMapper mapper, PluggyProperties properties, HttpClient http, URI base) {
+        this.mapper = mapper;
+        this.properties = properties;
+        this.http = http;
+        this.base = base;
+    }
+
+    public PluggySnapshot fetchSnapshot() {
+        if (!properties.configured()) throw new IllegalArgumentException("Configure o Meu Pluggy no servidor antes de sincronizar.");
+        List<String> items = properties.itemIds();
+        String body = mapper.writeValueAsString(Map.of("clientId", properties.clientId(), "clientSecret", properties.clientSecret()));
+        String key = send("/auth", null, body).path("apiKey").asString("");
+        if (key.isBlank()) throw new IllegalStateException("A Pluggy não retornou uma chave de acesso válida.");
+        List<PluggySnapshot.BankAccount> accounts = new ArrayList<>();
+        List<PluggySnapshot.CreditCardData> creditCards = new ArrayList<>();
+        List<PluggySnapshot.Position> investments = new ArrayList<>();
+        List<String> completeInvestmentItems = new ArrayList<>();
+        Set<String> warnings = new LinkedHashSet<>();
+        LocalDate historyStart = LocalDate.now(ZoneId.of("America/Sao_Paulo")).minusMonths(12);
+        for (String itemId : items) {
+            JsonNode item = send("/items/" + itemId, key, null);
+            if (item.path("connector").path("id").asInt(0) != 200) {
+                throw new IllegalArgumentException("Use apenas conexões do conector MeuPluggy (200) autorizadas na aplicação de desenvolvimento.");
+            }
+            if (!"UPDATED".equals(item.path("status").asString(""))) {
+                throw new IllegalStateException("Uma conexão ainda não está atualizada. Confira o consentimento e o status no Meu Pluggy antes de tentar novamente.");
+            }
+            String institution = item.path("connector").path("name").asString("Meu Pluggy");
+            for (JsonNode account : results(send("/accounts?itemId=" + itemId, key, null))) {
+                if (!"BRL".equals(account.path("currencyCode").asString(""))) {
+                    warnings.add("Contas e cartões em moeda diferente de BRL não foram importados.");
+                    continue;
+                }
+                String accountId = requiredId(account);
+                String accountType = account.path("type").asString("");
+                if ("BANK".equals(accountType)) {
+                    String subtype = account.path("subtype").asString("");
+                    if (!"CHECKING_ACCOUNT".equals(subtype)) {
+                        warnings.add("Uma conta que não é conta corrente foi ignorada.");
+                        continue;
+                    }
+                    AccountType type = AccountType.CHECKING;
+                    accounts.add(new PluggySnapshot.BankAccount(accountId, text(account, "name", "Conta", 100),
+                            limit(institution, 100), type, requiredMoney(account, "balance"),
+                            movements(accountId, key, historyStart, warnings)));
+                } else if ("CREDIT".equals(accountType)) {
+                    if (!"CREDIT_CARD".equals(account.path("subtype").asString(""))) {
+                        warnings.add("Uma conta de crédito que não é cartão foi ignorada.");
+                        continue;
+                    }
+                    List<PluggySnapshot.CardBill> bills = cardBills(accountId, key, warnings);
+                    creditCards.add(new PluggySnapshot.CreditCardData(accountId, itemId,
+                            text(account, "name", "Cartão", 100), limit(institution, 100),
+                            Optional.ofNullable(optionalMoney(account.path("creditData"), "creditLimit")).orElse(BigDecimal.ZERO),
+                            requiredMoney(account, "balance").abs(),
+                            optionalMoney(account.path("creditData"), "availableCreditLimit"),
+                            cardCharges(accountId, key, historyStart, bills, warnings), bills));
+                }
+            }
+            boolean supportsInvestments = false;
+            for (JsonNode product : item.path("connector").path("products")) {
+                if ("INVESTMENTS".equals(product.asString())) supportsInvestments = true;
+            }
+            if (supportsInvestments) {
+                investments.addAll(positions(itemId, key, institution, warnings));
+                completeInvestmentItems.add(itemId);
+            } else {
+                warnings.add("Uma conexão não disponibiliza investimentos; suas posições já salvas foram preservadas.");
+            }
+        }
+        return new PluggySnapshot(accounts, creditCards, investments, completeInvestmentItems,
+                List.copyOf(warnings), historyStart);
+    }
+
+    private List<PluggySnapshot.CardBill> cardBills(String accountId, String key, Set<String> warnings) {
+        List<PluggySnapshot.CardBill> bills = new ArrayList<>();
+        for (int page = 1; page <= 1000; page++) {
+            JsonNode response = send("/bills?accountId=" + accountId + "&pageSize=500&page=" + page, key, null);
+            List<JsonNode> rows = results(response);
+            for (JsonNode bill : rows) {
+                if (!"BRL".equals(bill.path("totalAmountCurrencyCode").asString(""))) {
+                    warnings.add("Uma fatura em moeda diferente de BRL não foi importada.");
+                    continue;
+                }
+                String billId = requiredId(bill);
+                LocalDate dueDate = date(bill.path("dueDate").asString(""));
+                List<PluggySnapshot.CardCharge> charges = new ArrayList<>();
+                for (JsonNode transaction : results(send("/bills/" + billId + "/transactions", key, null))) {
+                    PluggySnapshot.CardCharge charge = cardCharge(transaction, null, warnings);
+                    if (charge != null) charges.add(charge);
+                }
+                // The bill's month is the month it closes. Some institutions omit the closing date; the last
+                // purchase of the bill is then the closest real reference (never after the due date).
+                String closing = bill.path("billClosingDate").asString("");
+                boolean estimated = closing.isBlank();
+                LocalDate closingDate = !estimated ? date(closing) : charges.stream()
+                        .map(PluggySnapshot.CardCharge::purchaseDate)
+                        .filter(purchase -> !purchase.isAfter(dueDate))
+                        .max(LocalDate::compareTo).orElse(dueDate.minusDays(7));
+                List<PluggySnapshot.CardCharge> billed = charges.stream()
+                        .map(charge -> charge.withBilledOn(closingDate)).toList();
+                bills.add(new PluggySnapshot.CardBill(billId, dueDate, closingDate, estimated,
+                        requiredMoney(bill, "totalAmount").max(BigDecimal.ZERO), billed));
+            }
+            int totalPages = response.path("totalPages").asInt(0);
+            if ((totalPages > 0 && page >= totalPages) || (totalPages == 0 && rows.size() < 500)) return bills;
+        }
+        throw new IllegalStateException("A sincronização de faturas excedeu o limite de páginas.");
+    }
+
+    private List<PluggySnapshot.CardCharge> cardCharges(String accountId, String key, LocalDate start,
+                                                         List<PluggySnapshot.CardBill> bills, Set<String> warnings) {
+        Map<String, PluggySnapshot.CardCharge> charges = new LinkedHashMap<>();
+        // Purchases that belong to a bill returned by the institution keep that bill's closing date.
+        for (PluggySnapshot.CardBill bill : bills) {
+            for (PluggySnapshot.CardCharge charge : bill.charges()) charges.put(charge.externalId(), charge);
+        }
+        LocalDate lastClosing = bills.stream().map(PluggySnapshot.CardBill::closingDate)
+                .max(LocalDate::compareTo).orElse(null);
+        String path = "/v2/transactions?accountId=" + accountId + "&dateFrom=" + start;
+        Set<String> cursors = new HashSet<>();
+        for (int page = 0; page < 1000; page++) {
+            JsonNode response = send(path, key, null);
+            for (JsonNode transaction : results(response)) {
+                PluggySnapshot.CardCharge charge = cardCharge(transaction, null, warnings);
+                if (charge == null || charges.containsKey(charge.externalId())) continue;
+                String forecast = transaction.path("creditCardMetadata").path("billForecastDate").asString("");
+                charges.put(charge.externalId(), charge.withBilledOn(
+                        openBillClosing(charge.purchaseDate(), lastClosing, forecast)));
+            }
+            String next = response.path("next").asString("");
+            if (next.isBlank()) break;
+            String after = cursor(next);
+            if (!cursors.add(after)) throw new IllegalStateException("A paginação da Pluggy se repetiu; nenhum dado foi alterado.");
+            path = "/v2/transactions?accountId=" + accountId + "&dateFrom=" + start + "&after=" + encode(after);
+        }
+        if (charges.size() >= 1000 * 500) throw new IllegalStateException("A sincronização de compras do cartão excedeu o limite de páginas.");
+        return List.copyOf(charges.values());
+    }
+
+    /**
+     * Purchases not yet in a bill belong to the open bill. Its closing date is projected from the last real
+     * closing date (same day, next cycles); without bills, the provider forecast or the purchase date is used.
+     */
+    static LocalDate openBillClosing(LocalDate purchaseDate, LocalDate lastClosing, String forecast) {
+        if (lastClosing != null) {
+            int day = lastClosing.getDayOfMonth();
+            YearMonth month = YearMonth.from(lastClosing);
+            LocalDate closing = lastClosing;
+            for (int i = 0; i < 240 && closing.isBefore(purchaseDate); i++) {
+                month = month.plusMonths(1);
+                closing = month.atDay(Math.min(day, month.lengthOfMonth()));
+            }
+            return closing;
+        }
+        if (forecast != null && forecast.length() >= 10) {
+            try { return LocalDate.parse(forecast.substring(0, 10)); }
+            catch (DateTimeException ignored) { return purchaseDate; }
+        }
+        return purchaseDate;
+    }
+
+    private PluggySnapshot.CardCharge cardCharge(JsonNode transaction, LocalDate billedOn, Set<String> warnings) {
+        String status = transaction.path("status").asString("POSTED");
+        if (!"POSTED".equals(status) && !"PENDING".equals(status)) return null;
+        BigDecimal amount;
+        if ("BRL".equals(transaction.path("currencyCode").asString(""))) amount = requiredMoney(transaction, "amount");
+        else if (transaction.path("amountInAccountCurrency").isNumber()) amount = requiredMoney(transaction, "amountInAccountCurrency");
+        else { warnings.add("Compras de cartão sem valor convertido para BRL não foram importadas."); return null; }
+        if (amount.signum() == 0 || transactionType(transaction.path("type").asString(""), amount) != TransactionType.EXPENSE) return null;
+        return new PluggySnapshot.CardCharge(requiredId(transaction),
+                text(transaction, "description", "Compra no cartão", 180), amount.abs(),
+                date(transaction.path("date").asString("")), billedOn);
+    }
+
+    private List<PluggySnapshot.Movement> movements(String accountId, String key, LocalDate start, Set<String> warnings) {
+        List<PluggySnapshot.Movement> movements = new ArrayList<>();
+        String path = "/v2/transactions?accountId=" + accountId + "&dateFrom=" + start;
+        Set<String> cursors = new HashSet<>();
+        for (int page = 0; page < 1000; page++) {
+            JsonNode response = send(path, key, null);
+            for (JsonNode transaction : results(response)) {
+                if (!"POSTED".equals(transaction.path("status").asString("POSTED"))) continue;
+                BigDecimal amount;
+                if ("BRL".equals(transaction.path("currencyCode").asString(""))) {
+                    amount = requiredMoney(transaction, "amount");
+                } else if (transaction.path("amountInAccountCurrency").isNumber()) {
+                    amount = requiredMoney(transaction, "amountInAccountCurrency");
+                } else {
+                    warnings.add("Lançamentos sem valor convertido para BRL não foram importados.");
+                    continue;
+                }
+                if (amount.signum() == 0) continue;
+                TransactionType type = transactionType(transaction.path("type").asString(""), amount);
+                LocalDate date = date(transaction.path("date").asString(""));
+                if (date.isBefore(start)) continue;
+                movements.add(new PluggySnapshot.Movement(requiredId(transaction), text(transaction, "description", "Lançamento bancário", 180),
+                        amount.abs(), type, date));
+            }
+            String next = response.path("next").asString("");
+            if (next.isBlank()) return movements;
+            String after = cursor(next);
+            if (!cursors.add(after)) throw new IllegalStateException("A paginação da Pluggy se repetiu; nenhum dado foi alterado.");
+            path = "/v2/transactions?accountId=" + accountId + "&dateFrom=" + start + "&after=" + encode(after);
+        }
+        throw new IllegalStateException("A sincronização excedeu o limite de páginas. Nenhum dado foi alterado.");
+    }
+
+    private List<PluggySnapshot.Position> positions(String itemId, String key, String institution, Set<String> warnings) {
+        List<PluggySnapshot.Position> positions = new ArrayList<>();
+        for (int page = 1; page <= 1000; page++) {
+            JsonNode response = send("/investments?itemId=" + itemId + "&pageSize=500&page=" + page, key, null);
+            List<JsonNode> rows = results(response);
+            for (JsonNode position : rows) {
+                if (!"BRL".equals(position.path("currencyCode").asString(""))) {
+                    warnings.add("Investimentos em outras moedas não foram importados.");
+                    continue;
+                }
+                if ("TOTAL_WITHDRAWAL".equals(position.path("status").asString(""))) continue;
+                InvestmentType type;
+                try { type = InvestmentType.valueOf(position.path("type").asString("OTHER")); }
+                catch (IllegalArgumentException ignored) { type = InvestmentType.OTHER; }
+                BigDecimal current = requiredMoney(position, "balance");
+                if (current.signum() < 0) throw new IllegalStateException("Uma posição possui valor negativo não suportado. Nenhum dado foi alterado.");
+                BigDecimal original = optionalMoney(position, "amountOriginal");
+                if (original != null && original.signum() < 0) original = null;
+                BigDecimal quantity = position.path("quantity").isNumber() ? new BigDecimal(position.path("quantity").asString()).setScale(8, RoundingMode.HALF_UP) : null;
+                if (quantity != null && quantity.signum() < 0) quantity = null;
+                String reference = position.path("date").asString("");
+                if (reference.isBlank()) {
+                    warnings.add("Uma posição sem data de referência recebeu a data da importação.");
+                }
+                InvestmentRequest data = new InvestmentRequest(text(position, "name", "Investimento", 180),
+                        text(position, "code", "", 80),
+                        limit(position.path("institution").path("name").asString(institution), 100), type,
+                        quantity, original, current, reference.isBlank() ? LocalDate.now(ZoneId.of("America/Sao_Paulo")) : date(reference));
+                positions.add(new PluggySnapshot.Position(requiredId(position), itemId, data));
+            }
+            int totalPages = response.path("totalPages").asInt(0);
+            if ((totalPages > 0 && page >= totalPages) || (totalPages == 0 && rows.size() < 500)) return positions;
+        }
+        throw new IllegalStateException("A sincronização de investimentos excedeu o limite de páginas.");
+    }
+
+    JsonNode send(String path, String key, String body) {
+        HttpRequest.Builder request = HttpRequest.newBuilder(base.resolve(path)).timeout(Duration.ofSeconds(30))
+                .header("Accept", "application/json");
+        if (key != null) request.header("X-API-KEY", key);
+        if (body != null) request.header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body));
+        try {
+            HttpResponse<String> response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() == 401 || response.statusCode() == 403) {
+                throw new IllegalStateException("Acesso negado pela Pluggy. Confira as credenciais de desenvolvimento e o consentimento do Meu Pluggy.");
+            }
+            if (response.statusCode() == 429) throw new IllegalStateException("Limite de consultas da Pluggy atingido. Aguarde antes de sincronizar novamente.");
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                throw new IllegalStateException("A Pluggy respondeu com erro HTTP " + response.statusCode() + ". Tente mais tarde ou verifique a conexão no Meu Pluggy.");
+            }
+            return mapper.readTree(response.body());
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Sincronização interrompida.");
+        } catch (IOException exception) {
+            throw new IllegalStateException("Não foi possível conectar à Pluggy. Verifique a conexão de internet.");
+        }
+    }
+
+    static TransactionType transactionType(String type, BigDecimal amount) {
+        if ("DEBIT".equals(type)) return TransactionType.EXPENSE;
+        if ("CREDIT".equals(type)) return TransactionType.INCOME;
+        return amount.signum() < 0 ? TransactionType.EXPENSE : TransactionType.INCOME;
+    }
+
+    static LocalDate date(String value) {
+        if (value.length() == 10) return LocalDate.parse(value);
+        return OffsetDateTime.parse(value).atZoneSameInstant(ZoneId.of("America/Sao_Paulo")).toLocalDate();
+    }
+
+    private static String cursor(String next) {
+        if (!next.startsWith("?")) throw new IllegalStateException("Cursor inesperado recebido da Pluggy.");
+        for (String pair : next.substring(1).split("&")) {
+            String[] parts = pair.split("=", 2);
+            if (parts.length == 2 && "after".equals(parts[0])) return URLDecoder.decode(parts[1], StandardCharsets.UTF_8);
+        }
+        throw new IllegalStateException("Cursor ausente na resposta da Pluggy.");
+    }
+    private static String encode(String text) { return URLEncoder.encode(text, StandardCharsets.UTF_8); }
+    private static List<JsonNode> results(JsonNode response) {
+        if (!response.path("results").isArray()) throw new IllegalStateException("Resposta inesperada da Pluggy. Nenhum dado foi alterado.");
+        List<JsonNode> result = new ArrayList<>();
+        response.path("results").forEach(result::add);
+        return result;
+    }
+    private static String requiredId(JsonNode node) { return UUID.fromString(node.path("id").asString("")).toString(); }
+    private static BigDecimal requiredMoney(JsonNode node, String field) {
+        BigDecimal value = optionalMoney(node, field);
+        if (value == null) throw new IllegalStateException("Dados financeiros incompletos na Pluggy. Nenhum dado foi alterado.");
+        return value;
+    }
+    private static BigDecimal optionalMoney(JsonNode node, String field) {
+        return node.path(field).isNumber() ? new BigDecimal(node.path(field).asString()).setScale(2, RoundingMode.HALF_UP) : null;
+    }
+    private static String text(JsonNode node, String field, String fallback, int max) {
+        String value = node.path(field).asString(fallback).trim();
+        return limit(value.isBlank() ? fallback : value, max);
+    }
+    private static String limit(String text, int max) { return text.substring(0, Math.min(text.length(), max)); }
+}
