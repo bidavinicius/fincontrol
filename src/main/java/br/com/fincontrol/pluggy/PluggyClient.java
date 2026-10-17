@@ -128,12 +128,12 @@ public class PluggyClient {
                     continue;
                 }
                 String billId = requiredId(bill);
-                LocalDate dueDate = date(bill.path("dueDate").asString(""));
+                LocalDate dueDate = calendarDate(bill.path("dueDate").asString(""));
                 // The bill's month is the month it closes. Some institutions omit the closing date; the last
                 // purchase of the bill is then the closest real reference (never after the due date).
                 String closing = bill.path("billClosingDate").asString("");
                 boolean estimated = closing.isBlank();
-                LocalDate closingDate = !estimated ? date(closing) : purchases.stream()
+                LocalDate closingDate = !estimated ? calendarDate(closing) : purchases.stream()
                         .filter(purchase -> billId.equals(purchase.billId()))
                         .map(purchase -> purchase.charge().purchaseDate())
                         .filter(purchase -> !purchase.isAfter(dueDate))
@@ -185,7 +185,66 @@ public class PluggyClient {
                     : openBillClosing(purchase.charge().purchaseDate(), lastClosing, purchase.forecast());
             charges.add(purchase.charge().withBilledOn(billedOn));
         }
-        return List.copyOf(charges);
+        return projectInstallments(charges, lastClosing);
+    }
+
+    private static final java.util.regex.Pattern INSTALLMENT_NOISE =
+            java.util.regex.Pattern.compile("\\d+\\s*/\\s*\\d+|parc\\w*|\\d+");
+
+    /** The same installment may be listed under another description; compare number, total, amount and month. */
+    private static boolean alreadyListed(List<PluggySnapshot.CardCharge> charges, PluggySnapshot.CardCharge reference,
+                                         int number, YearMonth month) {
+        return charges.stream().anyMatch(charge -> !charge.projected()
+                && Objects.equals(charge.totalInstallments(), reference.totalInstallments())
+                && Objects.equals(charge.installmentNumber(), number)
+                && charge.amount().subtract(reference.amount()).abs().compareTo(new BigDecimal("0.05")) <= 0
+                && Math.abs(YearMonth.from(charge.billedOn()).until(month, java.time.temporal.ChronoUnit.MONTHS)) <= 1);
+    }
+
+    /**
+     * Some institutions never list the installments that have not been posted yet (or the one of the current
+     * cycle), so a bill built only from listed purchases misses them. Installments of the same purchase are
+     * recognised by description and total (the original purchase date is not reliable across banks); the
+     * missing ones after the last listed installment are projected into the following bills, with the same
+     * amount. Ambiguous groups (repeated installment numbers or different amounts) are left alone, as are
+     * purchases whose last listed installment is older than the previous bill (finished or no longer reported).
+     */
+    static List<PluggySnapshot.CardCharge> projectInstallments(List<PluggySnapshot.CardCharge> charges,
+                                                               LocalDate lastClosing) {
+        if (lastClosing == null) return List.copyOf(charges);
+        Map<String, List<PluggySnapshot.CardCharge>> groups = new LinkedHashMap<>();
+        for (PluggySnapshot.CardCharge charge : charges) {
+            if (charge.installmentNumber() == null) continue;
+            String description = INSTALLMENT_NOISE.matcher(charge.description().toLowerCase(Locale.ROOT)).replaceAll("")
+                    .replaceAll("\\s+", " ").trim();
+            groups.computeIfAbsent(charge.totalInstallments() + "|" + description, key -> new ArrayList<>()).add(charge);
+        }
+        List<PluggySnapshot.CardCharge> result = new ArrayList<>(charges);
+        YearMonth lastBillMonth = YearMonth.from(lastClosing);
+        for (List<PluggySnapshot.CardCharge> group : groups.values()) {
+            Set<Integer> numbers = new HashSet<>();
+            boolean ambiguous = false;
+            for (PluggySnapshot.CardCharge charge : group) ambiguous |= !numbers.add(charge.installmentNumber());
+            BigDecimal min = group.stream().map(PluggySnapshot.CardCharge::amount).min(BigDecimal::compareTo).orElseThrow();
+            BigDecimal max = group.stream().map(PluggySnapshot.CardCharge::amount).max(BigDecimal::compareTo).orElseThrow();
+            if (ambiguous || max.subtract(min).compareTo(new BigDecimal("0.05")) > 0) continue;
+            PluggySnapshot.CardCharge last = group.stream()
+                    .max(Comparator.comparing(PluggySnapshot.CardCharge::installmentNumber)).orElseThrow();
+            YearMonth lastMonth = YearMonth.from(last.billedOn());
+            if (lastMonth.isBefore(lastBillMonth.minusMonths(1))) continue;
+            for (int number = last.installmentNumber() + 1; number <= last.totalInstallments(); number++) {
+                int offset = number - last.installmentNumber();
+                YearMonth month = lastMonth.plusMonths(offset);
+                if (alreadyListed(charges, last, number, month)) continue;
+                LocalDate billedOn = month.equals(lastBillMonth) ? lastClosing
+                        : month.atDay(Math.min(lastClosing.getDayOfMonth(), month.lengthOfMonth()));
+                YearMonth dueMonth = YearMonth.from(last.purchaseDate()).plusMonths(offset);
+                LocalDate chargedOn = dueMonth.atDay(Math.min(last.purchaseDate().getDayOfMonth(), dueMonth.lengthOfMonth()));
+                result.add(new PluggySnapshot.CardCharge("projected:" + last.externalId() + ":" + number,
+                        last.description(), last.amount(), chargedOn, billedOn, number, last.totalInstallments(), true));
+            }
+        }
+        return List.copyOf(result);
     }
 
     /**
@@ -218,9 +277,13 @@ public class PluggyClient {
         else if (transaction.path("amountInAccountCurrency").isNumber()) amount = requiredMoney(transaction, "amountInAccountCurrency");
         else { warnings.add("Compras de cartão sem valor convertido para BRL não foram importadas."); return null; }
         if (amount.signum() == 0 || transactionType(transaction.path("type").asString(""), amount) != TransactionType.EXPENSE) return null;
+        JsonNode metadata = transaction.path("creditCardMetadata");
+        Integer number = metadata.path("installmentNumber").isNumber() ? metadata.path("installmentNumber").asInt() : null;
+        Integer total = metadata.path("totalInstallments").isNumber() ? metadata.path("totalInstallments").asInt() : null;
+        if (number == null || total == null || number < 1 || total < 2 || number > total) { number = null; total = null; }
         return new PluggySnapshot.CardCharge(requiredId(transaction),
                 text(transaction, "description", "Compra no cartão", 180), amount.abs(),
-                date(transaction.path("date").asString("")), billedOn);
+                date(transaction.path("date").asString("")), billedOn, number, total, false);
     }
 
     private List<PluggySnapshot.Movement> movements(String accountId, String key, LocalDate start, Set<String> warnings) {
@@ -319,6 +382,11 @@ public class PluggyClient {
         if ("DEBIT".equals(type)) return TransactionType.EXPENSE;
         if ("CREDIT".equals(type)) return TransactionType.INCOME;
         return amount.signum() < 0 ? TransactionType.EXPENSE : TransactionType.INCOME;
+    }
+
+    /** Bill dates arrive as midnight UTC markers of a calendar day; shifting them to Brazil would show the day before. */
+    static LocalDate calendarDate(String value) {
+        return LocalDate.parse(value.substring(0, Math.min(10, value.length())));
     }
 
     static LocalDate date(String value) {

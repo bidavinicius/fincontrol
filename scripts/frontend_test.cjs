@@ -176,6 +176,13 @@ test('cards show bills synchronized from Meu Pluggy and do not offer manual card
   assert.match(features,/href:?['"]?#credit-cards|'#credit-cards'/);
 });
 
+test('card bills show installments and flag projected ones',()=>{
+  const app=fs.readFileSync(path.join(root,'app.js'),'utf8');
+  assert.match(app,/Parcela \$\{charge\.installmentNumber\}\/\$\{charge\.totalInstallments\}/);
+  assert.match(app,/tag-projected/);
+  assert.match(app,/card\.billAmountEstimated/);
+});
+
 test('overview counts card bills and CSV export is gone',()=>{
   const app=fs.readFileSync(path.join(root,'app.js'),'utf8');
   const html=fs.readFileSync(path.join(root,'index.html'),'utf8');

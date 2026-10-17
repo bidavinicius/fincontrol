@@ -17,10 +17,20 @@ public record PluggySnapshot(List<BankAccount> accounts, List<CreditCardData> cr
                                  BigDecimal creditLimit, BigDecimal currentBill,
                                  BigDecimal availableCreditLimit, List<CardCharge> charges,
                                  List<CardBill> bills) { }
+    /**
+     * A card purchase. installmentNumber/totalInstallments are set for installment purchases; projected is true
+     * for an installment the institution has not listed (yet) and that was inferred from the previous ones.
+     */
     public record CardCharge(String externalId, String description, BigDecimal amount,
-                             LocalDate purchaseDate, LocalDate billedOn) {
+                             LocalDate purchaseDate, LocalDate billedOn,
+                             Integer installmentNumber, Integer totalInstallments, boolean projected) {
+        public CardCharge(String externalId, String description, BigDecimal amount,
+                          LocalDate purchaseDate, LocalDate billedOn) {
+            this(externalId, description, amount, purchaseDate, billedOn, null, null, false);
+        }
         public CardCharge withBilledOn(LocalDate date) {
-            return new CardCharge(externalId, description, amount, purchaseDate, date);
+            return new CardCharge(externalId, description, amount, purchaseDate, date,
+                    installmentNumber, totalInstallments, projected);
         }
     }
     /** closingDate defines the month in which the bill counts as an expense. */

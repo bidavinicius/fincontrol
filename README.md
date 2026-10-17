@@ -264,6 +264,16 @@ instituição. Faça alterações no banco/cartão e sincronize novamente.
   fechamento, projetado pelo dia do último fechamento real (ou pela previsão da Pluggy). O valor é a
   soma dessas compras e pode mudar até a instituição publicar a fatura.
 
+- **Compras parceladas:** cada parcela traz número e total (`installmentNumber/totalInstallments`). Alguns
+  bancos não listam as parcelas futuras nem a do ciclo corrente, e a fatura ficava abaixo do valor real.
+  Para cada compra parcelada, o FinControl projeta as parcelas que faltam depois da última listada, com o
+  mesmo valor, nas faturas seguintes. Elas aparecem marcadas como "prevista" e somem sozinhas quando o banco
+  passa a listar a parcela real. Compras com a mesma descrição e valores diferentes, números de parcela
+  repetidos, parcelas já listadas com outra descrição ou última parcela anterior à fatura anterior não são
+  projetadas, para evitar valores inventados.
+- **Total inconsistente:** quando a instituição informa um total de fatura menor que R$ 1,00 mas há compras
+  no ciclo, o valor exibido é a soma das compras e parcelas previstas (marcado como estimado).
+
 Limitação: algumas instituições só disponibilizam faturas fechadas pelo Open Finance. Nesse caso,
 as compras do ciclo atual aparecem como pendentes até a fatura definitiva.
 

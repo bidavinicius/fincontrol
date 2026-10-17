@@ -261,12 +261,13 @@ function renderCreditCards() {
         <div class="bill-summary">
           <div class="bill-head"><span class="pill status-${card.billStatus.toLowerCase()}">${billStatus[card.billStatus] || 'Fatura'}</span><span class="muted">${escapeHtml(billNote(card)) || 'Sem fatura neste mês'}</span></div>
           <div class="bill-amount">${money(card.billAmount)}</div>
-          ${card.billStatus === 'PENDING' ? '<p class="form-hint">A instituição ainda não disponibilizou esta fatura. O valor é a soma das compras pendentes e pode mudar até o fechamento.</p>' : ''}
+          ${card.billStatus === 'PENDING' ? '<p class="form-hint">A instituição ainda não disponibilizou esta fatura. O valor é a soma das compras e das parcelas previstas, e pode mudar até o fechamento.</p>' : card.billAmountEstimated ? '<p class="form-hint">A instituição não informou o total desta fatura. O valor é a soma das compras e das parcelas previstas.</p>' : ''}
+          ${card.charges.some(charge => charge.projected) ? `<p class="form-hint">Inclui ${card.charges.filter(charge => charge.projected).length} parcela(s) prevista(s) que o banco ainda não listou: ${money(sum(card.charges.filter(charge => charge.projected)))}.</p>` : ''}
           <div class="limit-line"><span>Limite disponível</span><strong>${available === null ? 'Não informado' : money(available)}</strong></div>
           <div class="limit-track"><span style="width:${used.toFixed(1)}%"></span></div>
           <small class="muted">${limit ? `${used.toFixed(0)}% de ${money(limit)} em uso` : 'Limite total não informado'}</small>
         </div>
-        <details class="charges"><summary><span>${card.chargeCount} compra${card.chargeCount===1?'':'s'} nesta fatura</span><span class="summary-arrow">${icon('chevron')}</span></summary>${card.charges.length ? `<ul>${card.charges.map(charge=>`<li><div><strong>${escapeHtml(charge.description)}</strong><small>${dateLabel(charge.chargedOn)}</small></div><span class="amount negative">− ${money(charge.amount)}</span></li>`).join('')}</ul>` : '<p class="muted">Nenhuma compra vinculada a esta fatura.</p>'}</details>
+        <details class="charges"><summary><span>${card.chargeCount} compra${card.chargeCount===1?'':'s'} nesta fatura</span><span class="summary-arrow">${icon('chevron')}</span></summary>${card.charges.length ? `<ul>${card.charges.map(charge=>`<li><div><strong>${escapeHtml(charge.description)}</strong><small>${dateLabel(charge.chargedOn)}${charge.installmentNumber ? ` · Parcela ${charge.installmentNumber}/${charge.totalInstallments}` : ''}${charge.projected ? ' · <span class="tag-projected">prevista</span>' : ''}</small></div><span class="amount negative">− ${money(charge.amount)}</span></li>`).join('')}</ul>` : '<p class="muted">Nenhuma compra vinculada a esta fatura.</p>'}</details>
       </article>`;
     }).join('')}</div>`;
 }

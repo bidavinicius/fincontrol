@@ -4,10 +4,13 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
 
+/** installmentNumber/totalInstallments are null for single purchases; projected marks an inferred installment. */
 public record CreditCardChargeResponse(UUID id, UUID creditCardId, String description,
-                                       BigDecimal amount, LocalDate chargedOn, LocalDate billedOn) {
+                                       BigDecimal amount, LocalDate chargedOn, LocalDate billedOn,
+                                       Integer installmentNumber, Integer totalInstallments, boolean projected) {
     public static CreditCardChargeResponse from(CreditCardCharge charge) {
         return new CreditCardChargeResponse(charge.getId(), charge.getCreditCard().getId(),
-                charge.getDescription(), charge.getAmount(), charge.getChargedOn(), charge.getBilledOn());
+                charge.getDescription(), charge.getAmount(), charge.getChargedOn(), charge.getBilledOn(),
+                charge.getInstallmentNumber(), charge.getTotalInstallments(), charge.isProjected());
     }
 }

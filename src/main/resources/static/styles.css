@@ -311,6 +311,7 @@ tbody tr:hover { background: var(--surface-2); }
 .charges li strong { display: block; font-weight: 550; overflow-wrap: anywhere; }
 .charges li small { color: var(--muted); font-size: .74rem; }
 .charges > .muted { margin-top: 10px; }
+.tag-projected { padding: 1px 7px; border-radius: 999px; background: var(--warning-soft); color: var(--warning); font-size: .68rem; font-weight: 650; }
 
 /* Account and category cards */
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }

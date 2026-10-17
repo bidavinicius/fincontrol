@@ -19,6 +19,7 @@ import java.util.stream.Collectors;
 @Service
 public class CreditCardService {
     private static final ZoneId ZONE = ZoneId.of("America/Sao_Paulo");
+    private static final BigDecimal MIN_PLAUSIBLE_TOTAL = BigDecimal.ONE;
 
     private final CreditCardRepository cards;
     private final CreditCardChargeRepository charges;
@@ -61,16 +62,18 @@ public class CreditCardService {
         List<CreditCardChargeResponse> details = cardCharges.stream().map(CreditCardChargeResponse::from).toList();
         BigDecimal available = card.getAvailableCreditLimit();
         // Institutions report one bill per cycle; the latest closing wins if a month ever returns two.
+        BigDecimal purchases = cardCharges.stream().map(CreditCardCharge::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         CreditCardBill bill = cardBills.stream().max(Comparator.comparing(CreditCardBill::getClosingDate)).orElse(null);
         if (bill != null) {
             String status = bill.getClosingDate().isAfter(today) ? "OPEN" : "CLOSED";
+            // Some institutions report a near-zero total for a bill that has purchases; trust the purchases then.
+            boolean unreliable = bill.getTotalAmount().compareTo(MIN_PLAUSIBLE_TOTAL) < 0 && purchases.signum() > 0;
             return new CreditCardResponse(card.getId(), card.getName(), card.getInstitution(), card.getCreditLimit(),
-                    available, card.getSyncedAt(), bill.getTotalAmount(), status, bill.getClosingDate(),
-                    bill.isClosingEstimated(), bill.getDueDate(), details.size(), details);
+                    available, card.getSyncedAt(), unreliable ? purchases : bill.getTotalAmount(), unreliable, status,
+                    bill.getClosingDate(), bill.isClosingEstimated(), bill.getDueDate(), details.size(), details);
         }
-        BigDecimal pending = cardCharges.stream().map(CreditCardCharge::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         LocalDate closing = cardCharges.stream().map(CreditCardCharge::getBilledOn).max(LocalDate::compareTo).orElse(null);
         return new CreditCardResponse(card.getId(), card.getName(), card.getInstitution(), card.getCreditLimit(),
-                available, card.getSyncedAt(), pending, "PENDING", closing, true, null, details.size(), details);
+                available, card.getSyncedAt(), purchases, true, "PENDING", closing, true, null, details.size(), details);
     }
 }

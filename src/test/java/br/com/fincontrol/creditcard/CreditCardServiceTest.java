@@ -87,4 +87,27 @@ class CreditCardServiceTest {
 
         assertEquals(List.of(), service(LocalDate.of(2026, 9, 10)).list(month));
     }
+
+    @Test void shouldFallBackToPurchasesWhenTheReportedTotalIsNearZero() {
+        CreditCardBill bill = new CreditCardBill(card, "bill");
+        bill.update(card, LocalDate.of(2026, 10, 10), LocalDate.of(2026, 9, 30), false, new BigDecimal("0.0028"));
+        CreditCardCharge purchase = CreditCardCharge.imported(card, "charge", "Mercado", new BigDecimal("405.50"),
+                LocalDate.of(2026, 9, 12), LocalDate.of(2026, 9, 30));
+        CreditCardCharge installment = CreditCardCharge.imported(card, "projected:x:5", "Casas 5/9", new BigDecimal("133.33"),
+                LocalDate.of(2026, 9, 10), LocalDate.of(2026, 9, 30));
+        installment.updateImported("Casas 5/9", new BigDecimal("133.33"), LocalDate.of(2026, 9, 10),
+                LocalDate.of(2026, 9, 30), 5, 9, true);
+        when(cards.findAllBySource("PLUGGY")).thenReturn(List.of(card));
+        when(bills.findAllByClosingDateBetween(month.atDay(1), month.atEndOfMonth())).thenReturn(List.of(bill));
+        when(charges.findAllByBilledOnBetweenOrderByChargedOnDesc(month.atDay(1), month.atEndOfMonth()))
+                .thenReturn(List.of(purchase, installment));
+
+        CreditCardResponse response = service(LocalDate.of(2026, 10, 2)).list(month).get(0);
+
+        assertEquals(new BigDecimal("538.83"), response.billAmount());
+        assertTrue(response.billAmountEstimated());
+        assertEquals("CLOSED", response.billStatus());
+        assertTrue(response.charges().get(1).projected());
+        assertEquals(5, response.charges().get(1).installmentNumber());
+    }
 }

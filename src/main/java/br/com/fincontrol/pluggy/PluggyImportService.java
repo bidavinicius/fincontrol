@@ -101,7 +101,8 @@ public class PluggyImportService {
                 CreditCardCharge charge = cardCharges.findBySourceAndExternalId("PLUGGY", dataCharge.externalId())
                         .orElseGet(() -> CreditCardCharge.imported(card, dataCharge.externalId(), dataCharge.description(),
                                 dataCharge.amount(), dataCharge.purchaseDate(), dataCharge.billedOn()));
-                charge.updateImported(dataCharge.description(), dataCharge.amount(), dataCharge.purchaseDate(), dataCharge.billedOn());
+                charge.updateImported(dataCharge.description(), dataCharge.amount(), dataCharge.purchaseDate(), dataCharge.billedOn(),
+                        dataCharge.installmentNumber(), dataCharge.totalInstallments(), dataCharge.projected());
                 cardCharges.save(charge);
                 importedCardCharges++;
             }

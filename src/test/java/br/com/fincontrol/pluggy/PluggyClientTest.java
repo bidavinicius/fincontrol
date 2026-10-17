@@ -10,6 +10,7 @@ import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 import br.com.fincontrol.transaction.TransactionType;
@@ -128,5 +129,59 @@ class PluggyClientTest {
     @Test void shouldUseBrazilianDateForTimestamps() {
         assertEquals(LocalDate.of(2026,9,2),PluggyClient.date("2026-09-03T01:00:00Z"));
         assertEquals(LocalDate.of(2026,9,3),PluggyClient.date("2026-09-03"));
+    }
+
+    private static PluggySnapshot.CardCharge installment(String id, String description, String amount, int number,
+                                                         int total, LocalDate date, LocalDate billedOn) {
+        return new PluggySnapshot.CardCharge(id, description, new BigDecimal(amount), date, billedOn, number, total, false);
+    }
+
+    @Test void shouldProjectMissingInstallmentsIntoFollowingBills() {
+        LocalDate lastClosing=LocalDate.of(2026,9,30);
+        var listed=installment("a4","CASAS PARC 04/09","133.33",4,9,LocalDate.of(2026,8,10),LocalDate.of(2026,8,31));
+        var result=PluggyClient.projectInstallments(List.of(listed),lastClosing);
+        var projected=result.stream().filter(PluggySnapshot.CardCharge::projected).toList();
+        assertEquals(5,projected.size());
+        assertEquals(5,projected.get(0).installmentNumber());
+        assertEquals(LocalDate.of(2026,9,30),projected.get(0).billedOn(),"installment 5 lands in the last real bill");
+        assertEquals(LocalDate.of(2026,10,30),projected.get(1).billedOn());
+        assertEquals(LocalDate.of(2027,1,30),projected.get(4).billedOn());
+        assertEquals(9,projected.get(4).installmentNumber());
+        assertEquals(new BigDecimal("133.33"),projected.get(0).amount());
+        assertEquals(LocalDate.of(2026,9,10),projected.get(0).purchaseDate());
+        assertTrue(projected.get(0).externalId().startsWith("projected:a4:"));
+    }
+
+    @Test void shouldNotProjectInstallmentsAlreadyListedFinishedOrStale() {
+        LocalDate lastClosing=LocalDate.of(2026,9,30);
+        var listedNext=List.of(
+                installment("b1","Loja 1/3","10.00",1,3,LocalDate.of(2026,8,10),LocalDate.of(2026,8,31)),
+                installment("b2","Loja 2/3","10.00",2,3,LocalDate.of(2026,9,10),LocalDate.of(2026,9,30)),
+                installment("b3","Loja 3/3","10.00",3,3,LocalDate.of(2026,10,10),LocalDate.of(2026,10,30)));
+        assertEquals(3,PluggyClient.projectInstallments(listedNext,lastClosing).size());
+        var stale=installment("c1","Antiga 2/6","10.00",2,6,LocalDate.of(2026,3,10),LocalDate.of(2026,3,31));
+        assertEquals(1,PluggyClient.projectInstallments(List.of(stale),lastClosing).size());
+        assertEquals(1,PluggyClient.projectInstallments(List.of(stale),null).size());
+    }
+
+    @Test void shouldNotProjectAnInstallmentListedUnderAnotherDescription() {
+        LocalDate lastClosing=LocalDate.of(2026,9,30);
+        var first=installment("e1","LOJA X","71.84",1,2,LocalDate.of(2026,8,5),LocalDate.of(2026,8,31));
+        var second=installment("e2","LOJA X COMPRA PARCELADA","71.83",2,2,LocalDate.of(2026,8,27),LocalDate.of(2026,8,31));
+        assertEquals(2,PluggyClient.projectInstallments(List.of(first,second),lastClosing).size());
+    }
+
+    @Test void shouldKeepBillDatesAsCalendarDays() {
+        assertEquals(LocalDate.of(2026,9,29),PluggyClient.calendarDate("2026-09-29T00:00:00.000Z"));
+        assertEquals(LocalDate.of(2026,10,10),PluggyClient.calendarDate("2026-10-10"));
+    }
+
+    @Test void shouldSkipAmbiguousInstallmentGroups() {
+        LocalDate lastClosing=LocalDate.of(2026,9,30);
+        var first=installment("d1","Mesma loja 2/4","10.00",2,4,LocalDate.of(2026,9,5),LocalDate.of(2026,9,30));
+        var second=installment("d2","Mesma loja 2/4","10.00",2,4,LocalDate.of(2026,9,8),LocalDate.of(2026,9,30));
+        assertEquals(2,PluggyClient.projectInstallments(List.of(first,second),lastClosing).size());
+        var differentAmount=installment("d3","Mesma loja 3/4","99.00",3,4,LocalDate.of(2026,9,9),LocalDate.of(2026,9,30));
+        assertEquals(2,PluggyClient.projectInstallments(List.of(first,differentAmount),lastClosing).size());
     }
 }

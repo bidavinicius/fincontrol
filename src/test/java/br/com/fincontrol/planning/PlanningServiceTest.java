@@ -98,7 +98,7 @@ class PlanningServiceTest {
 
     private CreditCardResponse card(String amount, String status, LocalDate dueDate) {
         return new CreditCardResponse(UUID.randomUUID(), "Cartão", "Banco", new BigDecimal("5000"),
-                new BigDecimal("4000"), Instant.now(), new BigDecimal(amount), status, LocalDate.of(2026, 9, 1),
+                new BigDecimal("4000"), Instant.now(), new BigDecimal(amount), false, status, LocalDate.of(2026, 9, 1),
                 false, dueDate, 1, List.of());
     }
 

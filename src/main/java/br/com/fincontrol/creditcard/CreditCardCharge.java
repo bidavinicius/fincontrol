@@ -27,6 +27,9 @@ public class CreditCardCharge {
     @Column(name = "created_at", nullable = false, updatable = false) private Instant createdAt;
     @Column(nullable = false, length = 20) private String source = "MANUAL";
     @Column(name = "external_id", length = 150) private String externalId;
+    @Column(name = "installment_number") private Integer installmentNumber;
+    @Column(name = "total_installments") private Integer totalInstallments;
+    @Column(nullable = false) private boolean projected;
 
     protected CreditCardCharge() { }
 
@@ -39,15 +42,19 @@ public class CreditCardCharge {
         charge.creditCard = card;
         charge.externalId = externalId;
         charge.source = "PLUGGY";
-        charge.updateImported(description, amount, chargedOn, billedOn);
+        charge.updateImported(description, amount, chargedOn, billedOn, null, null, false);
         return charge;
     }
 
-    public void updateImported(String description, BigDecimal amount, LocalDate chargedOn, LocalDate billedOn) {
+    public void updateImported(String description, BigDecimal amount, LocalDate chargedOn, LocalDate billedOn,
+                               Integer installmentNumber, Integer totalInstallments, boolean projected) {
         this.description = description;
         this.amount = amount;
         this.chargedOn = chargedOn;
         this.billedOn = billedOn;
+        this.installmentNumber = installmentNumber;
+        this.totalInstallments = totalInstallments;
+        this.projected = projected;
     }
 
     public UUID getId() { return id; }
@@ -59,5 +66,8 @@ public class CreditCardCharge {
     public Instant getCreatedAt() { return createdAt; }
     public String getSource() { return source; }
     public String getExternalId() { return externalId; }
+    public Integer getInstallmentNumber() { return installmentNumber; }
+    public Integer getTotalInstallments() { return totalInstallments; }
+    public boolean isProjected() { return projected; }
     public boolean isImported() { return "PLUGGY".equals(source); }
 }
