@@ -317,6 +317,13 @@ tbody tr:hover { background: var(--surface-2); }
 .charge-end .icon-button { width: 32px; height: 32px; min-width: 32px; }
 .charge-end svg { width: 16px; height: 16px; }
 .add-charge { margin: 10px 0 4px; min-height: 40px; }
+.charges li.excluded strong, .charges li.excluded .amount { text-decoration: line-through; opacity: .55; }
+.match-list { display: grid; gap: 16px; }
+.match-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.match-side { display: flex; flex-direction: column; gap: 4px; padding: 14px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.match-side small { color: var(--muted); }
+.match-side .amount { text-align: left; margin-top: 4px; }
+@media (max-width: 640px) { .match-grid { grid-template-columns: 1fr; } }
 .tag-projected { padding: 1px 7px; border-radius: 999px; background: var(--warning-soft); color: var(--warning); font-size: .68rem; font-weight: 650; }
 
 /* Account and category cards */

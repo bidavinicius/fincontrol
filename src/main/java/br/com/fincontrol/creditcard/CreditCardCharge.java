@@ -31,6 +31,7 @@ public class CreditCardCharge {
     @Column(name = "total_installments") private Integer totalInstallments;
     @Column(nullable = false) private boolean projected;
     @Column(name = "series_id") private UUID seriesId;
+    @Column(nullable = false) private boolean excluded;
 
     protected CreditCardCharge() { }
 
@@ -79,6 +80,9 @@ public class CreditCardCharge {
         return charge;
     }
 
+    /** Taken out of the bill by the user; synchronization never resets it. */
+    public void setExcluded(boolean excluded) { this.excluded = excluded; }
+    public boolean isExcluded() { return excluded; }
     public UUID getSeriesId() { return seriesId; }
     public boolean isManual() { return "MANUAL".equals(source); }
     public Integer getInstallmentNumber() { return installmentNumber; }

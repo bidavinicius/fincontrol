@@ -199,6 +199,13 @@ test('cards allow manual purchases and show refunds as credits',()=>{
   assert.match(app,/Adicionar compra que o banco não informou/);
 });
 
+test('bill purchases can be excluded and manual duplicates go to pending',()=>{
+  const app=fs.readFileSync(path.join(root,'app.js'),'utf8');
+  assert.match(app,/data-exclude-charge/);
+  assert.match(app,/function renderPending\(/);
+  assert.match(app,/card-charge-matches\/\$\{matchButton\.dataset\.match\}/);
+});
+
 test('overview counts card bills and CSV export is gone',()=>{
   const app=fs.readFileSync(path.join(root,'app.js'),'utf8');
   const html=fs.readFileSync(path.join(root,'index.html'),'utf8');

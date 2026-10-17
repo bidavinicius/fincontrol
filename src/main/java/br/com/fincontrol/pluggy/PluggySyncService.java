@@ -18,6 +18,7 @@ public class PluggySyncService {
     private final AccountRepository accounts;
     private final InvestmentRepository investments;
     private final CreditCardRepository creditCards;
+    private final br.com.fincontrol.creditcard.CardChargeMatchService matches;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private String state = "IDLE";
     private String message = "";
@@ -25,7 +26,8 @@ public class PluggySyncService {
 
     public PluggySyncService(PluggyProperties properties, PluggyClient client, PluggyImportService importer,
                              AccountRepository accounts, InvestmentRepository investments,
-                             CreditCardRepository creditCards) {
+                             CreditCardRepository creditCards, br.com.fincontrol.creditcard.CardChargeMatchService matches) {
+        this.matches = matches;
         this.properties = properties;
         this.client = client;
         this.importer = importer;
@@ -63,10 +65,12 @@ public class PluggySyncService {
     private void run() {
         try {
             PluggyImportService.Result imported = importer.apply(client.fetchSnapshot());
+            int pending = matches.proposeMatches();
             synchronized (this) {
                 result = imported;
                 state = "SUCCESS";
-                message = "Sincronização concluída. Os registros manuais foram preservados.";
+                message = "Sincronização concluída. Os registros manuais foram preservados."
+                        + (pending > 0 ? " Há " + pending + " compra(s) manual(is) parecida(s) com compras importadas em Pendências." : "");
             }
         } catch (IllegalArgumentException | IllegalStateException exception) {
             synchronized (this) {

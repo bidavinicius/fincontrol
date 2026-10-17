@@ -123,6 +123,26 @@ class CreditCardServiceTest {
         assertEquals(new BigDecimal("600.00"), service(LocalDate.of(2026, 10, 17)).list(YearMonth.of(2026, 10)).get(0).billAmount());
     }
 
+    @Test void shouldTakeExcludedPurchasesOutOfTheBill() {
+        CreditCardBill bill = new CreditCardBill(card, "bill");
+        bill.update(card, LocalDate.of(2026, 10, 10), LocalDate.of(2026, 9, 30), false, new BigDecimal("300.00"));
+        CreditCardCharge kept = CreditCardCharge.imported(card, "k", "Mercado", new BigDecimal("229.25"),
+                LocalDate.of(2026, 9, 3), LocalDate.of(2026, 9, 30));
+        CreditCardCharge refunded = CreditCardCharge.imported(card, "r", "Amazon 1/12", new BigDecimal("70.75"),
+                LocalDate.of(2026, 9, 4), LocalDate.of(2026, 9, 30));
+        refunded.setExcluded(true);
+        when(cards.findAllBySource("PLUGGY")).thenReturn(List.of(card));
+        when(bills.findAllByClosingDateBetween(month.atDay(1), month.atEndOfMonth())).thenReturn(List.of(bill));
+        when(charges.findAllByBilledOnBetweenOrderByChargedOnDesc(month.atDay(1), month.atEndOfMonth()))
+                .thenReturn(List.of(kept, refunded));
+
+        CreditCardResponse response = service(LocalDate.of(2026, 10, 2)).list(month).get(0);
+
+        assertEquals(new BigDecimal("229.25"), response.billAmount());
+        assertEquals(1, response.chargeCount());
+        assertTrue(response.charges().get(1).excluded());
+    }
+
     @Test void shouldNotDeleteChargesFromTheInstitution() {
         CreditCardCharge imported = CreditCardCharge.imported(card, "x", "Mercado", BigDecimal.TEN,
                 LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30));

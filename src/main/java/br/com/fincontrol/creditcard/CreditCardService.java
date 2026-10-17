@@ -77,6 +77,19 @@ public class CreditCardService {
         else charges.delete(charge);
     }
 
+    private static BigDecimal sum(List<CreditCardCharge> list) {
+        return list.stream().map(CreditCardCharge::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /** Takes a purchase out of the bill (or puts it back); kept across synchronizations. */
+    @Transactional
+    public CreditCardChargeResponse setExcluded(UUID id, boolean excluded) {
+        CreditCardCharge charge = charges.findById(id)
+                .orElseThrow(() -> new br.com.fincontrol.shared.ResourceNotFoundException("Compra não encontrada"));
+        charge.setExcluded(excluded);
+        return CreditCardChargeResponse.from(charge);
+    }
+
     /** Each card's bill that closes in the given month. */
     @Transactional(readOnly = true)
     public List<CreditCardResponse> list(YearMonth month) {
@@ -100,22 +113,25 @@ public class CreditCardService {
         BigDecimal available = card.getAvailableCreditLimit();
         LocalDate latestPurchase = charges.latestListedPurchase(card.getId(), today);
         // Institutions report one bill per cycle; the latest closing wins if a month ever returns two.
-        BigDecimal purchases = cardCharges.stream().map(CreditCardCharge::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        List<CreditCardCharge> counted = cardCharges.stream().filter(charge -> !charge.isExcluded()).toList();
+        BigDecimal purchases = sum(counted);
+        int count = counted.size();
         CreditCardBill bill = cardBills.stream().max(Comparator.comparing(CreditCardBill::getClosingDate)).orElse(null);
         if (bill != null) {
             String status = bill.getClosingDate().isAfter(today) ? "OPEN" : "CLOSED";
             // Some institutions report a near-zero total for a bill that has purchases; trust the purchases then.
             boolean unreliable = bill.getTotalAmount().compareTo(MIN_PLAUSIBLE_TOTAL) < 0 && purchases.signum() > 0;
-            BigDecimal manual = cardCharges.stream().filter(CreditCardCharge::isManual)
-                    .map(CreditCardCharge::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+            // The institution's total plus what the user added by hand, minus what the user took out of the bill.
+            BigDecimal manual = sum(counted.stream().filter(CreditCardCharge::isManual).toList());
+            BigDecimal removed = sum(cardCharges.stream().filter(c -> c.isExcluded() && !c.isManual()).toList());
             return new CreditCardResponse(card.getId(), card.getName(), card.getInstitution(), card.getCreditLimit(),
-                    available, card.getSyncedAt(), unreliable ? purchases : bill.getTotalAmount().add(manual), unreliable, status,
-                    bill.getClosingDate(), bill.isClosingEstimated(), bill.getDueDate(), details.size(), details,
+                    available, card.getSyncedAt(), unreliable ? purchases : bill.getTotalAmount().add(manual).subtract(removed), unreliable, status,
+                    bill.getClosingDate(), bill.isClosingEstimated(), bill.getDueDate(), count, details,
                     card.getSourceUpdatedAt(), latestPurchase);
         }
         LocalDate closing = cardCharges.stream().map(CreditCardCharge::getBilledOn).max(LocalDate::compareTo).orElse(null);
         return new CreditCardResponse(card.getId(), card.getName(), card.getInstitution(), card.getCreditLimit(),
-                available, card.getSyncedAt(), purchases, true, "PENDING", closing, true, null, details.size(), details,
+                available, card.getSyncedAt(), purchases, true, "PENDING", closing, true, null, count, details,
                 card.getSourceUpdatedAt(), latestPurchase);
     }
 }

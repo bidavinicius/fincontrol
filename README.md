@@ -284,6 +284,13 @@ instituição. Faça alterações no banco/cartão e sincronize novamente.
   marcadas como "manual", somam ao total da fatura e não são apagadas pela sincronização. Se o banco passar a
   listar a compra, exclua o lançamento manual (`DELETE /api/card-charges/{id}?series=true|false`;
   `POST /api/card-charges` cria).
+- **Retirar da fatura:** qualquer compra da fatura (importada ou manual) pode ser retirada pelo ícone ao lado
+  dela, por exemplo uma compra estornada que o banco ainda lista. Ela continua visível, riscada, deixa de
+  somar no total e a escolha sobrevive às sincronizações (`PATCH /api/card-charges/{id}/excluded?value=true|false`).
+- **Pendências:** ao fim de cada sincronização, cada compra manual é comparada com as importadas do mesmo
+  cartão (mesmo valor e data com até 1 dia de diferença). Pares parecidos aparecem em **Mais opções →
+  Pendências**: aprovar descarta a compra manual (vale a importada); reprovar mantém as duas, e o par não é
+  sugerido de novo (`GET /api/card-charge-matches`, `POST .../{id}/approve` e `POST .../{id}/reject`).
 - **Atualização dos dados:** o FinControl só lê o que o Meu Pluggy já coletou do banco. O conector Meu Pluggy
   recusa atualização pela API (`MeuPluggy item cant be updated`) e, nesta conta, os itens não têm sincronização
   automática agendada (`nextAutoSyncAt` vazio): só mudam quando a conexão é atualizada no próprio Meu Pluggy.

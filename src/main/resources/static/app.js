@@ -19,7 +19,10 @@ const icons = {
   phone: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   tag: '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9zM7.5 7.5h.01"/>',
-  chevron: '<path d="m9 6 6 6-6 6"/>'
+  chevron: '<path d="m9 6 6 6-6 6"/>',
+  minus: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4"/>'
 };
 const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || icons.wallet}</svg>`;
 document.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon); });
@@ -37,9 +40,10 @@ Object.assign(titles, {
   'credit-cards':['Cartões de crédito','Faturas do mês em que fecham, direto da sua instituição pelo Meu Pluggy.','Cartões'],
   pluggy:['Finanças conectadas','Suas instituições no Meu Pluggy, sempre com seu consentimento.','Meu Pluggy'],
   android:['No seu celular','Seu controle financeiro, mais perto de você.','Instalar aplicativo'],
+  pending:['Pendências','Compras manuais que parecem iguais a compras importadas do banco.','Pendências'],
   more:['Seu espaço, completo.','Conexões, organização e acesso pelo celular.','Mais']
 });
-const state = { accounts:[], categories:[], 'category-rules':[], transactions:[], investments:[], 'credit-cards':[], planning:null, pluggy:null, view:'overview', account:'', search:'', type:'', overviewDetail:null, ready:false, request:0 };
+const state = { accounts:[], categories:[], 'category-rules':[], transactions:[], investments:[], 'credit-cards':[], pending:[], planning:null, pluggy:null, view:'overview', account:'', search:'', type:'', overviewDetail:null, ready:false, request:0 };
 let editing = null;
 let deleting = null;
 let saving = false;
@@ -92,15 +96,15 @@ async function refresh() {
   $('#error-banner').hidden = true;
   const {start,end} = period();
   try {
-    const [accounts,categories,transactions,pluggy,rules,cards,planning] = await Promise.all([
+    const [accounts,categories,transactions,pluggy,rules,cards,planning,pending] = await Promise.all([
       api('accounts'),api('categories'),api(`transactions?start=${start}&end=${end}`),
       api('integrations/pluggy/status'),api('category-rules'),api(`credit-cards?month=${$('#month').value}`),
-      api(`planning/summary?month=${$('#month').value}`)
+      api(`planning/summary?month=${$('#month').value}`),api('card-charge-matches')
     ]);
     if (request !== state.request || !authSession?.authenticated) return;
     transactions.sort((a,b)=>b.occurredOn.localeCompare(a.occurredOn) || b.createdAt.localeCompare(a.createdAt));
     Object.assign(state,{accounts,categories,transactions,investments:[],pluggy,'category-rules':rules,
-      'credit-cards':cards,planning,ready:true});
+      'credit-cards':cards,planning,pending,ready:true});
     updateAccountFilter();
     $('#connection').textContent = 'Dados atualizados';
     $('#primary-action').disabled = false;
@@ -127,7 +131,7 @@ function setView() {
   $('#page-title').textContent = title;
   $('#page-subtitle').textContent = subtitle;
   $('#breadcrumb').textContent = breadcrumb;
-  const moreViews = ['accounts','categories','credit-cards','pluggy','android'];
+  const moreViews = ['accounts','categories','credit-cards','pluggy','android','pending'];
   document.querySelectorAll('[data-view]').forEach(el => {
     const active = el.dataset.view === state.view || (el.dataset.view === 'more' && moreViews.includes(state.view));
     el.classList.toggle('active', active);
@@ -136,7 +140,7 @@ function setView() {
   $('#period-toolbar').hidden = !['overview','transactions','credit-cards'].includes(state.view);
   $('#transaction-account-filter').hidden = state.view !== 'transactions';
   updateAccountFilter();
-  $('#primary-action').hidden = ['pluggy','android','more','credit-cards'].includes(state.view);
+  $('#primary-action').hidden = ['pluggy','android','more','credit-cards','pending'].includes(state.view);
   const label = state.view === 'accounts' ? 'Nova conta' : state.view === 'categories' ? 'Nova categoria' : state.view === 'investments' ? 'Novo investimento' : 'Novo lançamento';
   $('#primary-action').innerHTML = icon('plus') + label;
   if (state.ready) render();
@@ -258,6 +262,13 @@ function overview() {
     <details class="panel recent-transactions"><summary><span><strong>Últimos lançamentos</strong><small>Mostrar ou ocultar os movimentos recentes</small></span><span class="summary-arrow">${icon('chevron')}</span></summary><div class="recent-content"><a class="text-button recent-link" href="#transactions">Ver todos →</a>${transactionTable(items.slice(0,5))}</div></details>`;
 }
 
+function renderPending() {
+  const items = state.pending;
+  if (!items.length) return `<section class="panel">${empty('Nenhuma pendência.','Quando uma compra manual parecer igual a uma compra importada do banco, ela aparecerá aqui para você decidir.')}</section>`;
+  const row = (label, charge) => `<div class="match-side"><span class="eyebrow">${label}</span><strong>${escapeHtml(charge.description)}</strong><small>${dateLabel(charge.chargedOn)}${charge.installmentNumber ? ` · Parcela ${charge.installmentNumber}/${charge.totalInstallments}` : ''} · fatura de ${dateLabel(charge.billedOn)}</small><span class="amount negative">− ${money(charge.amount)}</span></div>`;
+  return `<div class="match-list">${items.map(match => `<article class="panel match-card"><div class="panel-header"><div><h2>${escapeHtml(match.creditCardName)}</h2><p>Mesmo valor e data parecida. É a mesma compra?</p></div></div><div class="match-grid">${row('Lançada por você', match.manual)}${row('Importada do banco', match.imported)}</div><div class="dialog-actions"><button type="button" class="secondary" data-match="${match.id}" data-decision="reject">Não, são compras diferentes</button><button type="button" class="primary" data-match="${match.id}" data-decision="approve">Sim, descartar a manual</button></div></article>`).join('')}</div>`;
+}
+
 function renderCreditCards() {
   const cards = state['credit-cards'];
   if (!cards.length) return `<section class="panel">${empty('Nenhum cartão sincronizado.','Conecte o cartão no Meu Pluggy e sincronize para ver faturas, vencimentos e compras.','<a class="primary" href="#pluggy">Abrir Meu Pluggy</a>')}</section>`;
@@ -279,7 +290,7 @@ function renderCreditCards() {
           ${freshness(card)}
           <small class="muted">${limit ? `${used.toFixed(0)}% de ${money(limit)} em uso` : 'Limite total não informado'}</small>
         </div>
-        <details class="charges"><summary><span>${card.chargeCount} lançamento${card.chargeCount===1?'':'s'} nesta fatura</span><span class="summary-arrow">${icon('chevron')}</span></summary><button type="button" class="secondary add-charge" data-action="new" data-resource="card-charges" data-card-id="${card.id}">${icon('plus')}Adicionar compra que o banco não informou</button>${card.charges.length ? `<ul>${card.charges.map(charge=>`<li><div><strong>${escapeHtml(charge.description)}</strong><small>${dateLabel(charge.chargedOn)}${charge.installmentNumber ? ` · Parcela ${charge.installmentNumber}/${charge.totalInstallments}` : ''}${charge.projected ? ' · <span class="tag-projected">prevista</span>' : ''}${charge.manual ? ' · <span class="tag-projected">manual</span>' : ''}${Number(charge.amount) < 0 ? ' · crédito/estorno' : ''}</small></div><span class="charge-end"><span class="amount ${Number(charge.amount) < 0 ? 'positive' : 'negative'}">${Number(charge.amount) < 0 ? '+' : '−'} ${money(Math.abs(charge.amount))}</span>${charge.manual ? `<button type="button" class="icon-button" data-delete-charge="${charge.id}" data-series="${charge.series}" aria-label="Excluir compra manual" title="Excluir compra manual">${icon('trash')}</button>` : ''}</span></li>`).join('')}</ul>` : '<p class="muted">Nenhuma compra vinculada a esta fatura.</p>'}</details>
+        <details class="charges"><summary><span>${card.chargeCount} lançamento${card.chargeCount===1?'':'s'} nesta fatura</span><span class="summary-arrow">${icon('chevron')}</span></summary><button type="button" class="secondary add-charge" data-action="new" data-resource="card-charges" data-card-id="${card.id}">${icon('plus')}Adicionar compra que o banco não informou</button>${card.charges.length ? `<ul>${card.charges.map(charge=>`<li class="${charge.excluded ? 'excluded' : ''}"><div><strong>${escapeHtml(charge.description)}</strong><small>${dateLabel(charge.chargedOn)}${charge.installmentNumber ? ` · Parcela ${charge.installmentNumber}/${charge.totalInstallments}` : ''}${charge.projected ? ' · <span class="tag-projected">prevista</span>' : ''}${charge.manual ? ' · <span class="tag-projected">manual</span>' : ''}${Number(charge.amount) < 0 ? ' · crédito/estorno' : ''}${charge.excluded ? ' · retirada da fatura' : ''}</small></div><span class="charge-end"><span class="amount ${Number(charge.amount) < 0 ? 'positive' : 'negative'}">${Number(charge.amount) < 0 ? '+' : '−'} ${money(Math.abs(charge.amount))}</span><button type="button" class="icon-button" data-exclude-charge="${charge.id}" data-value="${!charge.excluded}" aria-label="${charge.excluded ? 'Devolver à fatura' : 'Retirar da fatura'}" title="${charge.excluded ? 'Devolver à fatura' : 'Retirar da fatura'}">${icon(charge.excluded ? 'undo' : 'minus')}</button>${charge.manual ? `<button type="button" class="icon-button" data-delete-charge="${charge.id}" data-series="${charge.series}" aria-label="Excluir compra manual" title="Excluir compra manual">${icon('trash')}</button>` : ''}</span></li>`).join('')}</ul>` : '<p class="muted">Nenhuma compra vinculada a esta fatura.</p>'}</details>
       </article>`;
     }).join('')}</div>`;
 }
@@ -305,6 +316,7 @@ function render() {
   if (state.view === 'pluggy') $('#content').innerHTML = renderPluggy();
   if (state.view === 'android') $('#content').innerHTML = renderAndroid();
   if (state.view === 'more') $('#content').innerHTML = renderMore();
+  if (state.view === 'pending') $('#content').innerHTML = renderPending();
 }
 
 function renderTransactionList() {
@@ -504,6 +516,20 @@ $('#content').addEventListener('click',e=>{
     render();
     return;
   }
+  const excludeButton=e.target.closest('[data-exclude-charge]');
+  if (excludeButton) {
+    api(`card-charges/${excludeButton.dataset.excludeCharge}/excluded?value=${excludeButton.dataset.value}`,{method:'PATCH'})
+      .then(()=>{notify(excludeButton.dataset.value==='true' ? 'Compra retirada da fatura.' : 'Compra devolvida à fatura.');return refresh();})
+      .catch(error=>notify(error.message));
+    return;
+  }
+  const matchButton=e.target.closest('[data-match]');
+  if (matchButton) {
+    api(`card-charge-matches/${matchButton.dataset.match}/${matchButton.dataset.decision}`,{method:'POST'})
+      .then(()=>{notify(matchButton.dataset.decision==='approve' ? 'Compra manual descartada: vale a importada.' : 'As duas compras foram mantidas.');return refresh();})
+      .catch(error=>notify(error.message));
+    return;
+  }
   const chargeButton=e.target.closest('[data-delete-charge]');
   if (chargeButton) {
     const series=chargeButton.dataset.series==='true';
@@ -551,7 +577,7 @@ document.querySelector('main').addEventListener('touchend',event=>{
   swipeStart=null;
   if (Math.abs(dx)<70 || Math.abs(dx)<Math.abs(dy)*1.35) return;
   const primaryViews=['overview','transactions','more'];
-  const moreViews=['accounts','categories','credit-cards','pluggy','android'];
+  const moreViews=['accounts','categories','credit-cards','pluggy','android','pending'];
   const current=moreViews.includes(state.view)?2:primaryViews.indexOf(state.view);
   const next=current+(dx<0?1:-1);
   if (next>=0 && next<primaryViews.length) location.hash=primaryViews[next];

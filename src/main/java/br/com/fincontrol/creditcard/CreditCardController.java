@@ -24,6 +24,11 @@ public class CreditCardController {
         return service.createManual(request);
     }
 
+    @PatchMapping("/card-charges/{id}/excluded")
+    public CreditCardChargeResponse setExcluded(@PathVariable UUID id, @RequestParam boolean value) {
+        return service.setExcluded(id, value);
+    }
+
     @DeleteMapping("/card-charges/{id}") @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteCharge(@PathVariable UUID id, @RequestParam(defaultValue = "false") boolean series) {
         service.deleteManual(id, series);

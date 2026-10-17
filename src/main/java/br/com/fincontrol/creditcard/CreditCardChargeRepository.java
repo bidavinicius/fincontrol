@@ -13,6 +13,7 @@ public interface CreditCardChargeRepository extends JpaRepository<CreditCardChar
     List<CreditCardCharge> findByCreditCardIdAndSourceAndBilledOnGreaterThanEqual(UUID cardId, String source, LocalDate start);
     boolean existsByCreditCardId(UUID creditCardId);
     List<CreditCardCharge> findAllBySeriesId(UUID seriesId);
+    List<CreditCardCharge> findByCreditCardIdAndSource(UUID cardId, String source);
 
     /** Date of the newest purchase actually listed by the institution (inferred installments excluded). */
     @org.springframework.data.jpa.repository.Query(

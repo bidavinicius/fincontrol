@@ -86,6 +86,7 @@ function renderAndroid() {
 
 function renderMore() {
   const items = [
+    ['#pending','bell',`Pendências${state.pending.length ? ` (${state.pending.length})` : ''}`,'Compras manuais parecidas com compras importadas.'],
     ['#accounts','wallet','Contas correntes','Saldos usados na visão geral.'],
     ['#credit-cards','card','Cartões','Faturas, vencimentos e compras sincronizados.'],
     ['#categories','tag','Categorias','Organize receitas, despesas e regras.'],

@@ -8,11 +8,11 @@ import java.util.UUID;
 public record CreditCardChargeResponse(UUID id, UUID creditCardId, String description,
                                        BigDecimal amount, LocalDate chargedOn, LocalDate billedOn,
                                        Integer installmentNumber, Integer totalInstallments, boolean projected,
-                                       boolean manual, boolean series) {
+                                       boolean manual, boolean series, boolean excluded) {
     public static CreditCardChargeResponse from(CreditCardCharge charge) {
         return new CreditCardChargeResponse(charge.getId(), charge.getCreditCard().getId(),
                 charge.getDescription(), charge.getAmount(), charge.getChargedOn(), charge.getBilledOn(),
                 charge.getInstallmentNumber(), charge.getTotalInstallments(), charge.isProjected(),
-                charge.isManual(), charge.getSeriesId() != null);
+                charge.isManual(), charge.getSeriesId() != null, charge.isExcluded());
     }
 }

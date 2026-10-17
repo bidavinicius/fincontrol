@@ -24,7 +24,7 @@ function lockApplication(message = '') {
   csrfToken = null;
   state.request++;
   state.ready = false;
-  for (const key of ['accounts','categories','category-rules','transactions','investments','credit-cards']) state[key] = [];
+  for (const key of ['accounts','categories','category-rules','transactions','investments','credit-cards','pending']) state[key] = [];
   state.planning = null; state.pluggy = null;
   state.account = ''; state.search = ''; state.type = '';
   clearTimeout(syncPollTimer);
