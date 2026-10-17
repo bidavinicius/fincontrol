@@ -255,10 +255,11 @@ selecionado, a fatura que fecha nele: valor, fechamento, vencimento, limite disp
 Não existe cadastro manual de cartão: cartões, faturas e compras são somente leitura e vêm da
 instituição. Faça alterações no banco/cartão e sincronize novamente.
 
-- **Fatura fechada / aberta:** a instituição retornou a fatura (`GET /bills`); valor e vencimento são os dela,
-  e as compras vêm de `/bills/{id}/transactions`.
+- **Fatura fechada / aberta:** a instituição retornou a fatura (`GET /bills`); valor, fechamento e vencimento
+  são os dela. Cada compra de `/v2/transactions` é ligada à fatura por `creditCardMetadata.billId`. O endpoint
+  `/bills/{id}/transactions` não é usado: no Meu Pluggy ele responde 403 e derrubava toda a sincronização.
 - **Fechamento estimado:** se a instituição não informa `billClosingDate`, usa-se a data da última compra
-  da fatura (nunca depois do vencimento).
+  ligada à fatura (nunca depois do vencimento).
 - **Compras pendentes:** compras recentes que ainda não pertencem a uma fatura são atribuídas ao próximo
   fechamento, projetado pelo dia do último fechamento real (ou pela previsão da Pluggy). O valor é a
   soma dessas compras e pode mudar até a instituição publicar a fatura.

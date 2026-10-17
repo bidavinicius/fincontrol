@@ -48,15 +48,13 @@ class PluggyClientTest {
                     String date=LocalDate.now(ZoneId.of("America/Sao_Paulo"))+"T12:00:00.000Z";
                     if (card) {
                         String month=LocalDate.now(ZoneId.of("America/Sao_Paulo")).toString().substring(0,7);
-                        body="{\"results\":[{\"id\":\"00000000-0000-0000-0000-000000000007\",\"status\":\"PENDING\",\"type\":\"DEBIT\",\"amount\":89.90,\"currencyCode\":\"BRL\",\"description\":\"Compra cartão\",\"date\":\""+date+"\",\"creditCardMetadata\":{\"billForecastDate\":\""+month+"\"}}],\"next\":null}";
+                        body="{\"results\":[{\"id\":\"00000000-0000-0000-0000-000000000007\",\"status\":\"PENDING\",\"type\":\"DEBIT\",\"amount\":89.90,\"currencyCode\":\"BRL\",\"description\":\"Compra cartão\",\"date\":\""+date+"\",\"creditCardMetadata\":{\"billForecastDate\":\""+month+"\"}},{\"id\":\"00000000-0000-0000-0000-000000000009\",\"status\":\"POSTED\",\"type\":\"DEBIT\",\"amount\":315.25,\"currencyCode\":\"BRL\",\"description\":\"Compra da fatura\",\"date\":\"2026-09-02T12:00:00.000Z\",\"creditCardMetadata\":{\"billId\":\"00000000-0000-0000-0000-000000000008\"}}],\"next\":null}";
                     } else {
                         body="{\"results\":[{\"id\":\"00000000-0000-0000-0000-00000000000"+(second?4:3)+"\",\"status\":\"POSTED\",\"type\":\""+(second?"CREDIT":"DEBIT")+"\",\"amount\":149.90,\"currencyCode\":\"BRL\",\"description\":\"Movimento\",\"date\":\""+date+"\"}],\"next\":";
                         body+= !second || mode.equals("cycle") ? "\"?accountId="+ACCOUNT+"&after=cursor%2Bvalue%3D\"}" : "null}";
                     }
                 } else if (path.equals("/bills")) {
                     body="{\"totalPages\":1,\"results\":[{\"id\":\"00000000-0000-0000-0000-000000000008\",\"dueDate\":\"2026-09-10\",\"billClosingDate\":\"2026-09-03\",\"totalAmount\":315.25,\"totalAmountCurrencyCode\":\"BRL\"}]}";
-                } else if (path.equals("/bills/00000000-0000-0000-0000-000000000008/transactions")) {
-                    body="{\"results\":[{\"id\":\"00000000-0000-0000-0000-000000000009\",\"status\":\"POSTED\",\"type\":\"DEBIT\",\"amount\":315.25,\"currencyCode\":\"BRL\",\"description\":\"Compra da fatura\",\"date\":\"2026-09-02\"}]}";
                 } else if (path.equals("/investments")) {
                     body="{\"totalPages\":1,\"results\":[{\"id\":\"00000000-0000-0000-0000-000000000005\",\"name\":\"CDB\",\"type\":\"FIXED_INCOME\",\"currencyCode\":\"BRL\",\"balance\":1100,\"amountOriginal\":null,\"quantity\":1,\"date\":\"2026-09-03\"}]}";
                 } else {status=404;body="{}";}
@@ -83,6 +81,9 @@ class PluggyClientTest {
         assertEquals(LocalDate.of(2026,9,3),bill.closingDate());
         assertEquals(LocalDate.of(2026,9,3),snapshot.creditCards().get(0).charges().stream()
                 .filter(c->c.externalId().endsWith("9")).findFirst().orElseThrow().billedOn());
+        // The open bill closes on the next projected cycle after the last real closing date.
+        assertEquals(LocalDate.of(2026,9,3).getDayOfMonth(),snapshot.creditCards().get(0).charges().stream()
+                .filter(c->c.externalId().endsWith("7")).findFirst().orElseThrow().billedOn().getDayOfMonth());
         assertEquals(2,snapshot.creditCards().get(0).charges().size());
         assertEquals(2,snapshot.accounts().get(0).movements().size());
         assertEquals(3,transactionPages.get());

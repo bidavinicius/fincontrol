@@ -25,6 +25,6 @@ public record PluggySnapshot(List<BankAccount> accounts, List<CreditCardData> cr
     }
     /** closingDate defines the month in which the bill counts as an expense. */
     public record CardBill(String externalId, LocalDate dueDate, LocalDate closingDate, boolean closingEstimated,
-                           BigDecimal totalAmount, List<CardCharge> charges) { }
+                           BigDecimal totalAmount) { }
     public record Position(String externalId, String itemId, InvestmentRequest data) { }
 }

@@ -86,13 +86,16 @@ public class PluggyClient {
                         warnings.add("Uma conta de crédito que não é cartão foi ignorada.");
                         continue;
                     }
-                    List<PluggySnapshot.CardBill> bills = cardBills(accountId, key, warnings);
+                    // Purchases come from /v2/transactions and carry the id of the bill they belong to
+                    // (creditCardMetadata.billId); /bills/{id}/transactions answers 403 for Meu Pluggy.
+                    List<CardTransaction> purchases = cardTransactions(accountId, key, historyStart, warnings);
+                    List<PluggySnapshot.CardBill> bills = cardBills(accountId, key, purchases, warnings);
                     creditCards.add(new PluggySnapshot.CreditCardData(accountId, itemId,
                             text(account, "name", "Cartão", 100), limit(institution, 100),
                             Optional.ofNullable(optionalMoney(account.path("creditData"), "creditLimit")).orElse(BigDecimal.ZERO),
                             requiredMoney(account, "balance").abs(),
                             optionalMoney(account.path("creditData"), "availableCreditLimit"),
-                            cardCharges(accountId, key, historyStart, bills, warnings), bills));
+                            cardCharges(purchases, bills), bills));
                 }
             }
             boolean supportsInvestments = false;
@@ -110,7 +113,11 @@ public class PluggyClient {
                 List.copyOf(warnings), historyStart);
     }
 
-    private List<PluggySnapshot.CardBill> cardBills(String accountId, String key, Set<String> warnings) {
+    /** A card purchase with the bill id and forecast reported by the institution, when there is one. */
+    record CardTransaction(PluggySnapshot.CardCharge charge, String billId, String forecast) { }
+
+    private List<PluggySnapshot.CardBill> cardBills(String accountId, String key, List<CardTransaction> purchases,
+                                                    Set<String> warnings) {
         List<PluggySnapshot.CardBill> bills = new ArrayList<>();
         for (int page = 1; page <= 1000; page++) {
             JsonNode response = send("/bills?accountId=" + accountId + "&pageSize=500&page=" + page, key, null);
@@ -122,23 +129,17 @@ public class PluggyClient {
                 }
                 String billId = requiredId(bill);
                 LocalDate dueDate = date(bill.path("dueDate").asString(""));
-                List<PluggySnapshot.CardCharge> charges = new ArrayList<>();
-                for (JsonNode transaction : results(send("/bills/" + billId + "/transactions", key, null))) {
-                    PluggySnapshot.CardCharge charge = cardCharge(transaction, null, warnings);
-                    if (charge != null) charges.add(charge);
-                }
                 // The bill's month is the month it closes. Some institutions omit the closing date; the last
                 // purchase of the bill is then the closest real reference (never after the due date).
                 String closing = bill.path("billClosingDate").asString("");
                 boolean estimated = closing.isBlank();
-                LocalDate closingDate = !estimated ? date(closing) : charges.stream()
-                        .map(PluggySnapshot.CardCharge::purchaseDate)
+                LocalDate closingDate = !estimated ? date(closing) : purchases.stream()
+                        .filter(purchase -> billId.equals(purchase.billId()))
+                        .map(purchase -> purchase.charge().purchaseDate())
                         .filter(purchase -> !purchase.isAfter(dueDate))
                         .max(LocalDate::compareTo).orElse(dueDate.minusDays(7));
-                List<PluggySnapshot.CardCharge> billed = charges.stream()
-                        .map(charge -> charge.withBilledOn(closingDate)).toList();
                 bills.add(new PluggySnapshot.CardBill(billId, dueDate, closingDate, estimated,
-                        requiredMoney(bill, "totalAmount").max(BigDecimal.ZERO), billed));
+                        requiredMoney(bill, "totalAmount").max(BigDecimal.ZERO)));
             }
             int totalPages = response.path("totalPages").asInt(0);
             if ((totalPages > 0 && page >= totalPages) || (totalPages == 0 && rows.size() < 500)) return bills;
@@ -146,25 +147,19 @@ public class PluggyClient {
         throw new IllegalStateException("A sincronização de faturas excedeu o limite de páginas.");
     }
 
-    private List<PluggySnapshot.CardCharge> cardCharges(String accountId, String key, LocalDate start,
-                                                         List<PluggySnapshot.CardBill> bills, Set<String> warnings) {
-        Map<String, PluggySnapshot.CardCharge> charges = new LinkedHashMap<>();
-        // Purchases that belong to a bill returned by the institution keep that bill's closing date.
-        for (PluggySnapshot.CardBill bill : bills) {
-            for (PluggySnapshot.CardCharge charge : bill.charges()) charges.put(charge.externalId(), charge);
-        }
-        LocalDate lastClosing = bills.stream().map(PluggySnapshot.CardBill::closingDate)
-                .max(LocalDate::compareTo).orElse(null);
+    private List<CardTransaction> cardTransactions(String accountId, String key, LocalDate start, Set<String> warnings) {
+        Map<String, CardTransaction> purchases = new LinkedHashMap<>();
         String path = "/v2/transactions?accountId=" + accountId + "&dateFrom=" + start;
         Set<String> cursors = new HashSet<>();
         for (int page = 0; page < 1000; page++) {
             JsonNode response = send(path, key, null);
             for (JsonNode transaction : results(response)) {
                 PluggySnapshot.CardCharge charge = cardCharge(transaction, null, warnings);
-                if (charge == null || charges.containsKey(charge.externalId())) continue;
-                String forecast = transaction.path("creditCardMetadata").path("billForecastDate").asString("");
-                charges.put(charge.externalId(), charge.withBilledOn(
-                        openBillClosing(charge.purchaseDate(), lastClosing, forecast)));
+                if (charge == null || purchases.containsKey(charge.externalId())) continue;
+                JsonNode metadata = transaction.path("creditCardMetadata");
+                String billId = metadata.path("billId").asString("");
+                purchases.put(charge.externalId(), new CardTransaction(charge, billId.isBlank() ? null : billId,
+                        metadata.path("billForecastDate").asString("")));
             }
             String next = response.path("next").asString("");
             if (next.isBlank()) break;
@@ -172,8 +167,25 @@ public class PluggyClient {
             if (!cursors.add(after)) throw new IllegalStateException("A paginação da Pluggy se repetiu; nenhum dado foi alterado.");
             path = "/v2/transactions?accountId=" + accountId + "&dateFrom=" + start + "&after=" + encode(after);
         }
-        if (charges.size() >= 1000 * 500) throw new IllegalStateException("A sincronização de compras do cartão excedeu o limite de páginas.");
-        return List.copyOf(charges.values());
+        if (purchases.size() >= 1000 * 500) throw new IllegalStateException("A sincronização de compras do cartão excedeu o limite de páginas.");
+        return List.copyOf(purchases.values());
+    }
+
+    /** Purchases in a returned bill take its closing date; the others belong to the open bill. */
+    private List<PluggySnapshot.CardCharge> cardCharges(List<CardTransaction> purchases,
+                                                         List<PluggySnapshot.CardBill> bills) {
+        Map<String, PluggySnapshot.CardBill> billsById = new HashMap<>();
+        for (PluggySnapshot.CardBill bill : bills) billsById.put(bill.externalId(), bill);
+        LocalDate lastClosing = bills.stream().map(PluggySnapshot.CardBill::closingDate)
+                .max(LocalDate::compareTo).orElse(null);
+        List<PluggySnapshot.CardCharge> charges = new ArrayList<>();
+        for (CardTransaction purchase : purchases) {
+            PluggySnapshot.CardBill bill = purchase.billId() == null ? null : billsById.get(purchase.billId());
+            LocalDate billedOn = bill != null ? bill.closingDate()
+                    : openBillClosing(purchase.charge().purchaseDate(), lastClosing, purchase.forecast());
+            charges.add(purchase.charge().withBilledOn(billedOn));
+        }
+        return List.copyOf(charges);
     }
 
     /**
