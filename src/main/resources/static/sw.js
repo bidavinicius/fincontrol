@@ -1,6 +1,6 @@
 'use strict';
-const CACHE = 'fincontrol-shell-v16';
-const SHELL = ['/', '/index.html', '/styles.css', '/auth.js', '/app.js', '/features.js', '/pwa.js', '/icon.svg', '/icon-192.png', '/icon-512.png', '/manifest.webmanifest'];
+const CACHE = 'fincontrol-shell-v17';
+const SHELL = ['/', '/index.html', '/styles.css', '/theme.js', '/auth.js', '/app.js', '/features.js', '/pwa.js', '/icon.svg', '/icon-192.png', '/icon-512.png', '/manifest.webmanifest'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
 });

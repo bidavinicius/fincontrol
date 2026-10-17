@@ -17,7 +17,8 @@ a instalação no telefone exige acesso seguro ao servidor, conforme as instruç
 - edição e exclusão pela interface, com confirmação e proteção de vínculos;
 - busca por descrição, filtros por mês, conta e tipo;
 - comparação de receitas/despesas e distribuição de gastos por categoria;
-- interface responsiva com tema claro/escuro automático, sem dependências de CDN, Node ou React;
+- interface responsiva e compacta, com tema Sistema/Claro/Escuro escolhido em **Mais opções** (salvo no aparelho),
+  edição por folha inferior no celular (toque na linha do lançamento para editar), sem dependências de CDN, Node ou React;
 - execução em segundo plano com Docker Compose e dados persistentes em volume.
 - carteira de investimentos com cadastro, edição, exclusão, alocação e resultado simples;
 - sincronização manual com Meu Pluggy, sem duplicar registros importados;
@@ -222,22 +223,21 @@ entram no Cache Storage. Sem conexão, a interface avisa que os dados estão ind
 
 ## Planejamento mensal e cartões sincronizados
 
-A **Visão geral** mostra saldo atual, saldo final projetado, o indicador de comprometimento e quatro
-cards selecionáveis: entradas programadas, despesas programadas, despesas gerais e faturas de cartão.
+A **Visão geral** mostra saldo atual, saldo final projetado, o indicador de comprometimento e três
+cards selecionáveis: entradas programadas, despesas programadas e faturas de cartão.
 Cada card mostra o que compõe o total no mês. A visão usa somente contas correntes e calcula:
 
 ```text
 saldo atual de todas as contas correntes
 + entradas programadas
 - despesas programadas
-- despesas gerais (crédito não programado e não assimilado)
 - faturas de cartão do mês ainda a pagar
 = saldo final projetado
 ```
 
-**Despesas gerais** somam somente despesas não programadas no crédito lançadas manualmente. Despesas no
-débito ficam visíveis nos lançamentos, mas não entram nesse card nem no indicador: seu efeito já está
-contido no saldo atual.
+O gasto no crédito é medido pelas faturas dos cartões; não existe mais o card de despesas gerais e compras
+no crédito digitadas como lançamento não são somadas de novo. Despesas no débito ficam visíveis nos
+lançamentos, mas não entram no indicador: seu efeito já está contido no saldo atual.
 
 **Faturas de cartão** vêm do Meu Pluggy e contam como despesa no **mês em que a fatura fecha**
 (por exemplo, uma fatura que fecha em 28/10 e vence em 05/11 é despesa de outubro). Todas as faturas
@@ -246,7 +246,7 @@ já passou não é subtraída de novo, porque o pagamento já saiu da conta corr
 
 Um lançamento importado pode ser validado como despesa no crédito e assimilado a uma despesa
 programada já cadastrada. O lançamento bancário continua visível, mas deixa de entrar em
-**Despesas gerais**, evitando duplicidade com o valor programado. O FinControl guarda a descrição
+o total de despesas, evitando duplicidade com o valor programado. O FinControl guarda a descrição
 normalizada e o valor da cobrança; novas importações exatamente iguais são assimiladas
 automaticamente. Se o valor ou a descrição mudarem, a associação precisa ser validada novamente.
 
@@ -306,7 +306,7 @@ recorrência exige uma data final. A data inicial define o primeiro mês e o dia
 em meses mais curtos, usa-se o último dia válido. Registros recorrentes criados em versões antigas
 sem término continuam compatíveis, mas passam a exigir a data final quando forem editados.
 
-O indicador de comprometimento usa `despesas programadas + despesas gerais`, dividido pelas
+O indicador de comprometimento usa `despesas programadas + faturas de cartão do mês`, dividido pelas
 entradas programadas do mês:
 
 - abaixo de 70%: verde, informa quanto falta para amarelo e vermelho;

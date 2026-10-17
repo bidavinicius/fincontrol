@@ -154,9 +154,8 @@ try:
     assert Decimal(str(summary["currentAccountBalance"])) - Decimal(str(summary_before["currentAccountBalance"])) == Decimal("-50"), "Overview must always use all checking accounts"
     assert Decimal(str(summary["plannedIncome"])) - Decimal(str(summary_before["plannedIncome"])) == Decimal("1000")
     assert Decimal(str(summary["plannedExpenses"])) - Decimal(str(summary_before["plannedExpenses"])) == Decimal("100")
-    assert Decimal(str(summary["generalExpenses"])) - Decimal(str(summary_before["generalExpenses"])) == Decimal("180"), "General expenses must include only unplanned credit"
-    assert Decimal(str(summary["projectedCreditExpenses"])) - Decimal(str(summary_before["projectedCreditExpenses"])) == Decimal("180")
-    assert Decimal(str(summary["projectedFinalBalance"])) - Decimal(str(summary_before["projectedFinalBalance"])) == Decimal("670"), "Debit must not be subtracted twice"
+    assert Decimal(str(summary["projectedCreditExpenses"])) - Decimal(str(summary_before["projectedCreditExpenses"])) == Decimal("0")
+    assert Decimal(str(summary["projectedFinalBalance"])) - Decimal(str(summary_before["projectedFinalBalance"])) == Decimal("850"), "Debit must not be subtracted twice"
     recurring = request("GET", f"/api/transactions?start={next_month}-01&end={next_month}-{next_month_end}")
     assert planned_income["id"] in [item["id"] for item in recurring]
     future_credit = create("transactions", dict(accountId=account["id"], categoryId=expense_category["id"],

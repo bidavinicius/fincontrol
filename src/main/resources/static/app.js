@@ -35,14 +35,9 @@ const localDate = (date = new Date()) => `${date.getFullYear()}-${String(date.ge
 const dateLabel = (value) => value.split('-').reverse().join('/');
 const color = (value) => /^#[0-9a-f]{6}$/i.test(value || '') ? value : '#819989';
 const types = {CHECKING:'Conta corrente',SAVINGS:'Poupança',INVESTMENT:'Investimentos',CASH:'Dinheiro',OTHER:'Outra'};
-const titles = { overview:['Visão geral','Seu dinheiro, com clareza. Acompanhe o mês e decida o próximo passo.','Visão geral'], transactions:['Lançamentos','Cada entrada e saída, organizada em um só lugar.','Lançamentos'], accounts:['Suas contas','Saldos e instituições que fazem parte do seu dia a dia.','Contas'], categories:['Tudo no seu lugar','Organize seus gastos e deixe as regras cuidarem da rotina.','Categorias'] };
-Object.assign(titles, {
-  'credit-cards':['Cartões de crédito','Faturas do mês em que fecham, direto da sua instituição pelo Meu Pluggy.','Cartões'],
-  pluggy:['Finanças conectadas','Suas instituições no Meu Pluggy, sempre com seu consentimento.','Meu Pluggy'],
-  android:['No seu celular','Seu controle financeiro, mais perto de você.','Instalar aplicativo'],
-  pending:['Pendências','Compras manuais que parecem iguais a compras importadas do banco.','Pendências'],
-  more:['Seu espaço, completo.','Conexões, organização e acesso pelo celular.','Mais']
-});
+// Short screen names: the header only shows the title.
+const titles = { overview:['Visão geral'], transactions:['Lançamentos'], accounts:['Contas'], categories:['Categorias'],
+  'credit-cards':['Cartões'], pluggy:['Meu Pluggy'], android:['Instalar aplicativo'], pending:['Pendências'], more:['Mais opções'] };
 const state = { accounts:[], categories:[], 'category-rules':[], transactions:[], investments:[], 'credit-cards':[], pending:[], planning:null, pluggy:null, view:'overview', account:'', search:'', type:'', overviewDetail:null, ready:false, request:0 };
 let editing = null;
 let deleting = null;
@@ -127,10 +122,8 @@ async function refresh() {
 function setView() {
   const view = location.hash.slice(1);
   state.view = titles[view] ? view : 'overview';
-  const [title,subtitle,breadcrumb] = titles[state.view];
+  const [title] = titles[state.view];
   $('#page-title').textContent = title;
-  $('#page-subtitle').textContent = subtitle;
-  $('#breadcrumb').textContent = breadcrumb;
   const moreViews = ['accounts','categories','credit-cards','pluggy','android','pending'];
   document.querySelectorAll('[data-view]').forEach(el => {
     const active = el.dataset.view === state.view || (el.dataset.view === 'more' && moreViews.includes(state.view));
@@ -140,9 +133,12 @@ function setView() {
   $('#period-toolbar').hidden = !['overview','transactions','credit-cards'].includes(state.view);
   $('#transaction-account-filter').hidden = state.view !== 'transactions';
   updateAccountFilter();
-  $('#primary-action').hidden = ['pluggy','android','more','credit-cards','pending'].includes(state.view);
+  // Creating things is only useful where it is the point of the screen; elsewhere the + stays out of the way.
+  $('#primary-action').hidden = !['transactions','accounts','categories'].includes(state.view);
   const label = state.view === 'accounts' ? 'Nova conta' : state.view === 'categories' ? 'Nova categoria' : state.view === 'investments' ? 'Novo investimento' : 'Novo lançamento';
-  $('#primary-action').innerHTML = icon('plus') + label;
+  $('#primary-action').innerHTML = icon('plus');
+  $('#primary-action').setAttribute('aria-label', label);
+  $('#primary-action').title = label;
   if (state.ready) render();
 }
 
@@ -186,7 +182,7 @@ function transactionTable(items) {
     if (t.matchedScheduledTransactionId) details.push(`Assimilado a ${t.matchedScheduledDescription || 'despesa programada'}`);
     if (t.source === 'PLUGGY') details.push(income ? 'Crédito (entrada)' : 'Débito (saída)');
     else if (!income) details.push(t.paymentMethod === 'CREDIT' ? `Crédito${t.creditCardName ? ` · ${t.creditCardName}` : ''}` : 'Débito');
-    return `<tr><td><div class="row-description"><span class="transaction-icon ${income ? 'income' : ''}">${icon(income ? 'down' : 'up')}</span><div><strong>${escapeHtml(t.description)}</strong><small>${details.map(escapeHtml).join(' · ')}</small><small class="mobile-category">${escapeHtml(category?.name || 'Sem categoria')}</small></div></div></td><td class="hide-mobile"><span class="category-tag"><i class="dot" style="background:${color(category?.color)}"></i>${escapeHtml(category?.name || 'Sem categoria')}</span></td><td class="hide-mobile">${dateLabel(t.occurredOn)}</td><td class="amount ${income ? 'positive' : 'negative'}">${income ? '+' : '−'} ${money(t.amount)}</td><td>${actions('transactions',t.id)}</td></tr>`;
+    return `<tr data-row-resource="transactions" data-row-id="${t.id}"><td><div class="row-description"><span class="transaction-icon ${income ? 'income' : ''}">${icon(income ? 'down' : 'up')}</span><div><strong>${escapeHtml(t.description)}</strong><small>${details.map(escapeHtml).join(' · ')}</small><small class="mobile-category">${escapeHtml(category?.name || 'Sem categoria')}</small></div></div></td><td class="hide-mobile"><span class="category-tag"><i class="dot" style="background:${color(category?.color)}"></i>${escapeHtml(category?.name || 'Sem categoria')}</span></td><td class="hide-mobile">${dateLabel(t.occurredOn)}</td><td class="amount ${income ? 'positive' : 'negative'}">${income ? '+' : '−'} ${money(t.amount)}</td><td>${actions('transactions',t.id)}</td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
 
@@ -227,24 +223,20 @@ function billList(bills) {
 function overview() {
   const planning = state.planning;
   const items = monthlyTransactions();
-  const syncedCards = new Set(state['credit-cards'].map(card => card.id));
   const expenses = sum(items.filter(t => t.type === 'EXPENSE'));
   const groups = new Map();
   items.filter(t => t.type === 'EXPENSE').forEach(t => groups.set(t.categoryId, (groups.get(t.categoryId) || 0) + cents(t.amount)));
   const grouped = [...groups].sort((a,b) => b[1]-a[1]);
-  const generalCreditExpenses = items.filter(t => !t.scheduled && t.type === 'EXPENSE' && t.paymentMethod === 'CREDIT' && !t.matchedScheduledTransactionId && !syncedCards.has(t.creditCardId));
   const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
   const details = {
     'scheduled-income':['Entradas programadas',items.filter(t => t.scheduled && t.type === 'INCOME')],
     'scheduled-expense':['Despesas programadas',items.filter(t => t.scheduled && t.type === 'EXPENSE')],
-    'general-expense':['Despesas gerais',generalCreditExpenses],
     'card-bills':['Faturas de cartão',planning.cardBillItems]
   };
   const selectedDetail = details[state.overviewDetail];
   const stats = [
     ['Entradas programadas',planning.plannedIncome,plural(details['scheduled-income'][1].length,'entrada prevista','entradas previstas'),'down','income','scheduled-income'],
     ['Despesas programadas',planning.plannedExpenses,plural(details['scheduled-expense'][1].length,'despesa prevista','despesas previstas'),'calendar','expense','scheduled-expense'],
-    ['Despesas gerais',planning.generalExpenses,plural(generalCreditExpenses.length,'compra no crédito','compras no crédito'),'up','expense','general-expense'],
     ['Faturas de cartão',planning.cardBills,plural(planning.cardBillItems.length,'fatura fecha no mês','faturas fecham no mês'),'card','expense','card-bills']
   ];
   const detailBody = state.overviewDetail === 'card-bills' ? billList(selectedDetail[1]) : selectedDetail ? transactionTable(selectedDetail[1]) : '';
@@ -252,14 +244,13 @@ function overview() {
   return `${!state.accounts.length ? '<div class="welcome"><div><h2>Seu primeiro passo começa aqui.</h2><p>Cadastre uma conta com seu saldo inicial ou sincronize o Meu Pluggy.<br>Depois, registre seus lançamentos e veja tudo ganhar forma.</p></div><button class="primary" data-action="new" data-resource="accounts">Criar minha primeira conta</button></div>' : ''}
     <section class="hero" aria-label="Saldos">
       <div class="hero-balance"><span class="hero-label">Saldo atual</span><strong class="hero-value">${money(planning.currentAccountBalance)}</strong><span class="hero-note">Soma das contas correntes de todos os bancos</span></div>
-      <div class="hero-projection"><span class="hero-label">Saldo final projetado</span><strong class="hero-value projected ${Number(planning.projectedFinalBalance) < 0 ? 'negative' : ''}">${money(planning.projectedFinalBalance)}</strong><span class="hero-note">Saldo atual + entradas − despesas programadas − despesas gerais − faturas a pagar</span></div>
+      <div class="hero-projection"><span class="hero-label">Saldo final projetado</span><strong class="hero-value projected ${Number(planning.projectedFinalBalance) < 0 ? 'negative' : ''}">${money(planning.projectedFinalBalance)}</strong><span class="hero-note">Saldo atual + entradas − despesas programadas − faturas a pagar</span></div>
       ${planningAlert(planning)}
     </section>
     <section class="stats" aria-label="Composição do mês">${stats.map(([title,value,note,symbol,tone,filter]) => `<button type="button" class="stat stat-button ${tone} ${state.overviewDetail===filter?'selected':''}" data-overview-filter="${filter}" aria-pressed="${state.overviewDetail===filter}"><span class="stat-top"><span class="stat-icon">${icon(symbol)}</span><span>${title}</span></span><span class="stat-value">${money(value)}</span><span class="stat-note">${note}<span class="stat-more">Ver detalhes ${icon('chevron')}</span></span></button>`).join('')}</section>
     ${selectedDetail ? `<section class="panel overview-breakdown"><div class="panel-header"><div><h2>${selectedDetail[0]}</h2><p>${detailNote}</p></div><button type="button" class="icon-button" data-overview-close aria-label="Fechar detalhes">×</button></div>${detailBody}</section>` : ''}
     ${state.accounts.length && !scopeAccounts().length ? '<p class="form-hint">Nenhuma conta corrente encontrada. A visão geral considera somente contas correntes.</p>' : ''}
-    <section class="panel category-overview"><div class="panel-header"><div><h2>Para onde foi seu dinheiro?</h2><p>Despesas por categoria</p></div><span class="pill">${plural(grouped.length,'categoria','categorias')}</span></div>${grouped.length ? `<div class="category-card-grid">${grouped.map(([id,amount]) => { const category=state.categories.find(c=>c.id===id); const percent=expenses ? amount / cents(expenses) * 100 : 0; return `<article class="category-mini-card" style="--category-color:${color(category?.color)};--category-share:${percent.toFixed(1)}%"><span class="category-name"><i class="dot"></i>${escapeHtml(category?.name || 'Sem categoria')}</span><strong>${money(amount/100)}</strong><span class="category-bar"><span></span></span><small><span class="category-percent">${percent.toFixed(0)}%</span> do total de despesas</small></article>`; }).join('')}</div>` : empty('Cada gasto tem sua história.','Suas despesas aparecerão aqui, separadas por categoria.')}</section>
-    <details class="panel recent-transactions"><summary><span><strong>Últimos lançamentos</strong><small>Mostrar ou ocultar os movimentos recentes</small></span><span class="summary-arrow">${icon('chevron')}</span></summary><div class="recent-content"><a class="text-button recent-link" href="#transactions">Ver todos →</a>${transactionTable(items.slice(0,5))}</div></details>`;
+    <section class="category-overview" aria-label="Despesas por categoria">${grouped.length ? `<div class="category-card-grid">${grouped.map(([id,amount]) => { const category=state.categories.find(c=>c.id===id); const percent=expenses ? amount / cents(expenses) * 100 : 0; return `<article class="category-mini-card" style="--category-color:${color(category?.color)};--category-share:${percent.toFixed(1)}%"><span class="category-name"><i class="dot"></i>${escapeHtml(category?.name || 'Sem categoria')}</span><strong>${money(amount/100)}</strong><span class="category-bar"><span></span></span><small><span class="category-percent">${percent.toFixed(0)}%</span> do total de despesas</small></article>`; }).join('')}</div>` : empty('Cada gasto tem sua história.','Suas despesas aparecerão aqui, separadas por categoria.')}</section>`;
 }
 
 function renderPending() {
@@ -428,7 +419,13 @@ function openEditor(resource,id,cardId,type) {
   $('#save').disabled=false;
   $('#save').textContent='Salvar';
   $('#editor').showModal();
-  $('#form-fields input').focus();
+  // On touch screens the keyboard would cover half of the form before the user picks a field.
+  if (!window.matchMedia('(pointer: coarse)').matches) $('#form-fields input')?.focus();
+  // Long explanations go into a collapsed help block so the fields come first on small screens.
+  const hints=[...$('#form-fields').querySelectorAll(':scope > .form-hint.full')];
+  if (hints.length) { const help=document.createElement('details'); help.className='form-help full'; help.innerHTML='<summary>Como funciona</summary>'; hints.forEach(h=>help.append(h)); $('#form-fields').append(help); }
+  const deletable=id && item.source!=='PLUGGY' && ['transactions','accounts','categories','category-rules'].includes(resource);
+  $('#delete-in-editor').hidden=!deletable;
 }
 
 function updateCategoryOptions(selected='') {
@@ -505,6 +502,8 @@ function notify(message) {
   toastTimer=setTimeout(()=>{$('#toast').hidden=true;},4500);
 }
 $('#content').addEventListener('click',e=>{
+  const row=e.target.closest('tr[data-row-id]');
+  if (row && !e.target.closest('button,a') && window.matchMedia('(max-width: 640px)').matches) { openEditor(row.dataset.rowResource,row.dataset.rowId); return; }
   const overviewCard=e.target.closest('[data-overview-filter]');
   if (overviewCard) {
     state.overviewDetail=state.overviewDetail===overviewCard.dataset.overviewFilter?null:overviewCard.dataset.overviewFilter;
@@ -551,6 +550,7 @@ $('#content').addEventListener('click',e=>{
   if (action==='delete') requestDelete(resource,id); else openEditor(resource,id,button.dataset.cardId,button.dataset.type);
 });
 $('#primary-action').addEventListener('click',()=>openEditor(['accounts','categories','investments'].includes(state.view) ? state.view : 'transactions'));
+$('#delete-in-editor').onclick=()=>{ if (saving || !editing) return; const {resource,id}=editing; $('#editor').close(); requestDelete(resource,id); };
 $('#cancel-editor').onclick=$('#close-editor').onclick=()=>{if(!saving) $('#editor').close();};
 $('#cancel-delete').onclick=()=>{if(!saving) $('#delete-dialog').close();};
 [$('#editor'),$('#delete-dialog')].forEach(dialog=>dialog.addEventListener('cancel',e=>{if(saving)e.preventDefault();}));

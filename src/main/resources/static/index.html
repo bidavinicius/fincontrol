@@ -10,6 +10,7 @@
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/icon-192.png">
+  <script src="/theme.js"></script>
   <link rel="stylesheet" href="/styles.css">
   <script src="/auth.js" defer></script>
   <script src="/features.js" defer></script>
@@ -47,18 +48,21 @@
       <a href="#transactions" data-view="transactions"><span data-icon="arrows"></span>Lançamentos</a>
       <a href="#more" data-view="more"><span data-icon="grid"></span>Mais opções</a>
     </nav>
+    <button id="logout-button" class="text-button sidebar-logout" type="button">Sair</button>
   </aside>
   <main>
-    <div class="topline"><span>Pessoal <span class="slash">/</span> <span id="breadcrumb">Visão geral</span></span><div class="topline-actions"><span class="connection" id="connection">Conectando…</span><button id="logout-button" class="text-button">Sair</button></div></div>
-    <header class="page-header"><div><p class="eyebrow">CONTROLE FINANCEIRO PESSOAL</p><h1 id="page-title">Visão geral</h1><p class="subtitle" id="page-subtitle">Seu dinheiro, com clareza.</p></div><button class="primary" id="primary-action" disabled><span data-icon="plus"></span>Novo lançamento</button></header>
+    <header class="page-header">
+      <h1 id="page-title">Visão geral</h1>
+      <section class="toolbar" id="period-toolbar" aria-label="Período">
+        <div class="month-picker"><button id="previous-month" class="icon-button" aria-label="Mês anterior">‹</button><label><span class="sr-only">Mês</span><input id="month" type="month" required></label><button id="next-month" class="icon-button" aria-label="Próximo mês">›</button></div>
+      </section>
+      <button class="add-button" id="primary-action" disabled aria-label="Novo lançamento" title="Novo lançamento"><span data-icon="plus"></span></button>
+      <span class="sr-only" id="connection" role="status">Conectando…</span>
+    </header>
     <div id="error-banner" class="error-banner" role="alert" hidden><span></span><button id="retry" class="text-button">Tentar novamente</button></div>
-    <section class="toolbar" id="period-toolbar" aria-label="Filtros">
-      <div class="month-picker"><button id="previous-month" class="icon-button" aria-label="Mês anterior">‹</button><label><span class="sr-only">Mês</span><input id="month" type="month" required></label><button id="next-month" class="icon-button" aria-label="Próximo mês">›</button></div>
-      <label class="account-filter" id="transaction-account-filter"><span data-icon="wallet"></span><span class="sr-only">Filtrar por conta</span><select id="account-filter"><option value="">Todas as contas</option></select></label>
-    </section>
+    <label class="account-filter" id="transaction-account-filter"><span data-icon="wallet"></span><span class="sr-only">Filtrar por conta</span><select id="account-filter"><option value="">Todas as contas</option></select></label>
     <div id="loading" class="empty-state" role="status">Carregando suas finanças…</div>
     <div id="content" tabindex="-1" hidden></div>
-    <footer>FinControl <span>•</span> Feito para cuidar do que importa.</footer>
   </main>
   </div>
   <dialog id="editor" aria-labelledby="dialog-title">
@@ -66,7 +70,7 @@
       <div class="dialog-header"><div><p class="eyebrow">SEU CONTROLE, DO SEU JEITO</p><h2 id="dialog-title"></h2></div><button type="button" class="icon-button" id="close-editor" aria-label="Fechar">×</button></div>
       <div id="form-fields" class="form-grid"></div>
       <p id="form-error" class="form-error" role="alert" hidden></p>
-      <div class="dialog-actions"><button type="button" class="secondary" id="cancel-editor">Cancelar</button><button class="primary" type="submit" id="save">Salvar</button></div>
+      <div class="dialog-actions"><button type="button" class="danger-link" id="delete-in-editor" hidden>Excluir</button><button type="button" class="secondary" id="cancel-editor">Cancelar</button><button class="primary" type="submit" id="save">Salvar</button></div>
     </form>
   </dialog>
   <dialog id="delete-dialog" aria-labelledby="delete-title"><h2 id="delete-title">Excluir registro?</h2><p id="delete-description"></p><p class="muted">Esta ação não pode ser desfeita.</p><p id="delete-error" class="form-error" role="alert" hidden></p><div class="dialog-actions"><button class="secondary" id="cancel-delete">Cancelar</button><button class="danger" id="confirm-delete">Excluir</button></div></dialog>

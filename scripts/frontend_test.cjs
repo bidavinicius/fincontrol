@@ -135,11 +135,12 @@ test('late financial notifications stay hidden after logout',()=>{
   assert.equal(env.node('#toast').textContent,'');
 });
 
-test('overview removes the flow chart and uses category cards plus collapsible recent entries',()=>{
+test('overview is compact: category cards, no recent entries, no general expenses',()=>{
   const source=fs.readFileSync(path.join(root,'app.js'),'utf8');
-  assert.doesNotMatch(source,/Fluxo do mês/);
+  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+  assert.doesNotMatch(source,/Fluxo do mês|recent-transactions|Para onde foi seu dinheiro|general-expense/);
   assert.match(source,/category-mini-card/);
-  assert.match(source,/details class="panel recent-transactions"/);
+  assert.doesNotMatch(html,/Feito para cuidar|page-subtitle|breadcrumb/);
   assert.match(source,/primaryViews=\['overview','transactions','more'\]/);
   assert.match(source,/data-overview-filter/);
   assert.match(source,/overview-breakdown/);
@@ -152,11 +153,21 @@ test('imported accounts expose name customization without a delete action',()=>{
   assert.match(source,/data\.currentBalance=original\.currentBalance/);
 });
 
-test('general expenses use only unmatched unplanned credit and expose assimilation',()=>{
+test('imported credit purchases can still be assimilated to a scheduled expense',()=>{
   const source=fs.readFileSync(path.join(root,'app.js'),'utf8');
-  assert.match(source,/t\.paymentMethod === 'CREDIT' && !t\.matchedScheduledTransactionId/);
   assert.match(source,/name="matchedScheduledTransactionId"/);
   assert.match(source,/Assimilado a/);
+});
+
+test('theme can be chosen and the more menu no longer offers app installation',()=>{
+  const features=fs.readFileSync(path.join(root,'features.js'),'utf8');
+  const theme=fs.readFileSync(path.join(root,'theme.js'),'utf8');
+  const css=fs.readFileSync(path.join(root,'styles.css'),'utf8');
+  assert.match(features,/data-theme-choice/);
+  assert.doesNotMatch(features,/'#android'/);
+  assert.match(theme,/fincontrol-theme/);
+  assert.match(css,/:root\[data-theme="dark"\]/);
+  assert.match(css,/:root:not\(\[data-theme="light"\]\)/);
 });
 
 test('recurring entries require and display an end date',()=>{

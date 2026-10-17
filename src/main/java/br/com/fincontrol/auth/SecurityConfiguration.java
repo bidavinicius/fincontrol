@@ -32,7 +32,7 @@ public class SecurityConfiguration {
     @Bean
     SecurityFilterChain security(HttpSecurity http) throws Exception {
         http.authorizeHttpRequests(auth -> auth
-                .requestMatchers(HttpMethod.GET, "/", "/index.html", "/styles.css",
+                .requestMatchers(HttpMethod.GET, "/", "/index.html", "/styles.css", "/theme.js",
                         "/app.js", "/features.js", "/auth.js", "/pwa.js", "/sw.js", "/icon.svg",
                         "/icon-192.png", "/icon-512.png", "/manifest.webmanifest",
                         "/api/auth/status", "/api/auth/csrf").permitAll()

@@ -91,12 +91,25 @@ function renderMore() {
     ['#credit-cards','card','Cartões','Faturas, vencimentos e compras sincronizados.'],
     ['#categories','tag','Categorias','Organize receitas, despesas e regras.'],
     ['#pluggy','link','Meu Pluggy','Conecte e sincronize seus bancos.'],
-    ['#android','phone','Instalar aplicativo','Use o FinControl no celular.']
   ];
-  return `<nav class="menu-cards" aria-label="Mais opções">${items.map(([href,symbol,title,text])=>`<a class="menu-card" href="${href}"><span class="menu-icon">${icon(symbol)}</span><span><strong>${title}</strong><small>${text}</small></span><span class="menu-arrow">${icon('chevron')}</span></a>`).join('')}</nav>`;
+  let theme = '';
+  try { theme = localStorage.getItem('fincontrol-theme') || ''; } catch (_) { /* optional */ }
+  const themes = [['','Sistema'],['light','Claro'],['dark','Escuro']];
+  return `<nav class="menu-cards" aria-label="Mais opções">${items.map(([href,symbol,title,text])=>`<a class="menu-card" href="${href}"><span class="menu-icon">${icon(symbol)}</span><span><strong>${title}</strong><small>${text}</small></span><span class="menu-arrow">${icon('chevron')}</span></a>`).join('')}</nav>
+    <section class="settings-row"><span><strong>Tema</strong><small>Aparência do FinControl neste aparelho.</small></span><div class="segmented" role="radiogroup" aria-label="Tema">${themes.map(([value,label])=>`<button type="button" role="radio" aria-checked="${theme===value}" class="${theme===value?'active':''}" data-theme-choice="${value}">${label}</button>`).join('')}</div></section>
+    <button type="button" class="secondary logout-menu" data-logout>Sair</button>`;
 }
 
 document.addEventListener('click',async event=>{
+  const themeButton=event.target.closest('[data-theme-choice]');
+  if (themeButton) {
+    const value=themeButton.dataset.themeChoice;
+    try { if (value) localStorage.setItem('fincontrol-theme',value); else localStorage.removeItem('fincontrol-theme'); } catch (_) { /* optional */ }
+    if (value) document.documentElement.dataset.theme=value; else delete document.documentElement.dataset.theme;
+    render();
+    return;
+  }
+  if (event.target.closest('[data-logout]')) { $('#logout-button').click(); return; }
   if (event.target.closest('#sync-pluggy')) {
     const button=event.target.closest('button');button.disabled=true;
     try {state.pluggy=await api('integrations/pluggy/sync',{method:'POST'});render();scheduleSyncPoll();}

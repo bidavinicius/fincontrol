@@ -60,8 +60,6 @@ public class PlanningService {
         BigDecimal plannedIncome = sum(monthTransactions, true, TransactionType.INCOME, null);
         BigDecimal plannedExpenses = sum(monthTransactions, true, TransactionType.EXPENSE, null);
         List<CreditCardResponse> cards = creditCards.list(month);
-        Set<UUID> syncedCardIds = cards.stream().map(CreditCardResponse::id).collect(Collectors.toSet());
-        BigDecimal generalExpenses = generalCreditExpenses(monthTransactions, syncedCardIds);
         LocalDate today = LocalDate.now(clock);
         List<CardBillProjection> bills = cards.stream()
                 .filter(card -> card.billAmount().signum() > 0)
@@ -73,13 +71,14 @@ public class PlanningService {
         BigDecimal cardBills = bills.stream().map(CardBillProjection::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal unpaidCardBills = bills.stream().filter(CardBillProjection::awaitingPayment)
                 .map(CardBillProjection::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal projectedCreditExpenses = generalExpenses.add(unpaidCardBills);
+        // Credit spending is measured by the card bills; credit purchases typed as transactions are not added again.
+        BigDecimal projectedCreditExpenses = unpaidCardBills;
 
         BigDecimal currentBalance = checkingAccounts.stream()
                 .map(AccountResponse::currentBalance)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        BigDecimal spending = plannedExpenses.add(generalExpenses).add(cardBills);
+        BigDecimal spending = plannedExpenses.add(cardBills);
         BigDecimal projectedFinal = currentBalance.add(plannedIncome)
                 .subtract(plannedExpenses).subtract(projectedCreditExpenses);
         BigDecimal yellowLimit = plannedIncome.multiply(YELLOW_THRESHOLD);
@@ -104,7 +103,7 @@ public class PlanningService {
             alert = spending.compareTo(redLimit) >= 0 ? SpendingAlert.RED
                     : spending.compareTo(yellowLimit) >= 0 ? SpendingAlert.YELLOW : SpendingAlert.GREEN;
         }
-        return new PlanningSummary(month, currentBalance, plannedIncome, plannedExpenses, generalExpenses,
+        return new PlanningSummary(month, currentBalance, plannedIncome, plannedExpenses,
                 cardBills, bills,
                 projectedCreditExpenses, projectedFinal, spending, percentage, alert,
                 untilYellow, untilRed, aboveRed);
@@ -124,16 +123,4 @@ public class PlanningService {
         return larger.subtract(smaller).max(BigDecimal.ZERO);
     }
 
-    // Credit purchases tied to a synchronized card are already part of that card's bill.
-    private BigDecimal generalCreditExpenses(List<TransactionResponse> values, Set<UUID> syncedCardIds) {
-        return values.stream()
-                .filter(transaction -> !transaction.scheduled())
-                .filter(transaction -> transaction.type() == TransactionType.EXPENSE)
-                .filter(transaction -> transaction.paymentMethod() == PaymentMethod.CREDIT)
-                .filter(transaction -> transaction.matchedScheduledTransactionId() == null)
-                .filter(transaction -> transaction.creditCardId() == null
-                        || !syncedCardIds.contains(transaction.creditCardId()))
-                .map(TransactionResponse::amount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-    }
 }

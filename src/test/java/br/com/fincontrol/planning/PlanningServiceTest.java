@@ -53,11 +53,10 @@ class PlanningServiceTest {
         assertEquals(new BigDecimal("300"), summary.currentAccountBalance());
         assertEquals(new BigDecimal("1000"), summary.plannedIncome());
         assertEquals(new BigDecimal("200"), summary.plannedExpenses());
-        assertEquals(new BigDecimal("300"), summary.generalExpenses());
-        assertEquals(new BigDecimal("300"), summary.projectedCreditExpenses());
-        assertEquals(new BigDecimal("800"), summary.projectedFinalBalance());
+        assertEquals(BigDecimal.ZERO, summary.projectedCreditExpenses(), "credit is measured by the card bills");
+        assertEquals(new BigDecimal("1100"), summary.projectedFinalBalance());
         assertEquals(SpendingAlert.GREEN, summary.spendingAlert());
-        assertEquals(new BigDecimal("200.00"), summary.amountUntilYellow());
+        assertEquals(new BigDecimal("500.00"), summary.amountUntilYellow());
     }
 
     @Test
@@ -71,7 +70,6 @@ class PlanningServiceTest {
         PlanningSummary summary = service.summary(month, AccountType.CHECKING, UUID.randomUUID());
 
         assertEquals(new BigDecimal("1300"), summary.projectedFinalBalance());
-        assertEquals(BigDecimal.ZERO, summary.generalExpenses());
         assertEquals(SpendingAlert.GREEN, summary.spendingAlert());
         assertEquals(new BigDecimal("700.00"), summary.amountUntilYellow());
     }

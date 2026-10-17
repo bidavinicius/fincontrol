@@ -9,7 +9,6 @@ public record PlanningSummary(
         BigDecimal currentAccountBalance,
         BigDecimal plannedIncome,
         BigDecimal plannedExpenses,
-        BigDecimal generalExpenses,
         BigDecimal cardBills,
         List<CardBillProjection> cardBillItems,
         BigDecimal projectedCreditExpenses,
